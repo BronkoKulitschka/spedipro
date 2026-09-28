@@ -297,6 +297,19 @@ select::after,
   pointer-events: auto;
 }
 
+/* Formularelemente erben Schrift NICHT von selbst - der Browser gibt
+   ihnen seine eigene, meist 13px. Damit fällt jedes Auswahlfeld, das
+   keine eigene Regel hat, unter die Mindestgröße aus Regel 51, ohne
+   dass es jemand im Stylesheet sieht. Gefunden beim Bau der
+   Frachtsortierung, deshalb hier an der Wurzel und nicht dort. */
+button,
+select,
+input,
+textarea {
+  font-family: inherit;
+  font-size: var(--fs-basis);
+}
+
 /* Eingabefelder können kein Pseudoelement tragen (leere Elemente).
    Dort wächst die Fläche über das Padding - sichtbar, aber ein
    Eingabefeld darf auch aussehen wie eines, in das man tippt. */

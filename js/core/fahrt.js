@@ -447,6 +447,208 @@ const Fahrt = (function () {
   function beiAenderung(rueckruf) { beobachter.push(rueckruf); }
   function benachrichtigen() { beobachter.forEach((r) => r(alle())); }
 
+  /**
+   * Die Städte, durch die der Wagen auf seiner Reststrecke noch
+   * FÄHRT, ohne dort zu halten.
+   *
+   * Das ist der eigentliche Griff beim Zuladen: Ein Wagen von Hamburg
+   * nach München hat zwei Stopps, aber er kommt an einem Dutzend
+   * Städten vorbei. Nur an Stopps zuladen zu können hieße, die Sache
+   * gäbe es praktisch nicht.
+   *
+   * Zurück kommt je Stadt, auf welcher Etappe sie liegt und nach
+   * wieviel Kilometern - daraus wird beim Zuladen die Teilung der
+   * Etappe. Städte, an denen der Wagen schon vorbei ist, fallen weg.
+   */
+  function zwischenhalte(t) {
+    if (!t || t.abgeschlossen) return [];
+    const raus = [];
+
+    for (let e = t.etappeIndex; e < t.etappen.length; e++) {
+      const etappe = t.etappen[e];
+      const abschnitte = etappe.route && etappe.route.abschnitte;
+      if (!abschnitte || abschnitte.length < 2) continue;
+
+      let km = 0;
+      for (let i = 0; i < abschnitte.length - 1; i++) {
+        km += abschnitte[i].km;
+        const stadt = abschnitte[i].nach;
+
+        // Auf der laufenden Etappe zählt nur, was noch vor dem Wagen
+        // liegt - mit Abstand, damit er nicht im Vorbeifahren lädt.
+        if (e === t.etappeIndex && km <= t.gefahreneKm + 20) continue;
+
+        // Steht die Stadt ohnehin schon als Stopp in der Tour, ist sie
+        // kein Zwischenhalt, sondern ein Halt.
+        if (t.stopps.some((s) => s.stadt === stadt)) continue;
+
+        raus.push({ etappe: e, stadt, kmAbEtappenstart: Math.round(km) });
+      }
+    }
+    return raus;
+  }
+
+  /**
+   * Eine Sendung unterwegs zuladen.
+   *
+   * Bis 0.15.43 war eine laufende Tour eingefroren: Beim Start setzte
+   * die Disposition ihr Planungsobjekt zurück, und danach gab es genau
+   * einen Knopf - abbrechen. Genau dann beginnt aber das, was
+   * Disposition ausmacht. Die Datenstruktur gab es immer schon her:
+   * `stopps` ist eine Liste, `etappen` ist eine Liste.
+   *
+   * Zugeladen wird nur, was der Wagen ohnehin abfährt. Drei
+   * Bedingungen, die das Modell sicher halten:
+   *
+   *   1. Der Ladeort ist ein Stopp, den der Wagen NOCH NICHT erreicht
+   *      hat. Was hinter ihm liegt, ist gefahren und abgerechnet.
+   *   2. Der Zielort ist entweder ein späterer Stopp - dann wird dort
+   *      nur abgeladen - oder er kommt als neuer letzter Stopp dazu.
+   *      Damit ändert sich höchstens die letzte Etappe, nie eine, auf
+   *      der der Wagen gerade fährt.
+   *   3. Auf jeder betroffenen Etappe muss die Sendung neben das
+   *      passen, was dort schon an Bord ist. Geprüft wird das vom
+   *      Aufrufer über `passtAufEtappen` - das Fahrtmodul kennt weder
+   *      Güter noch Laderaum.
+   *
+   * @param {object} t          die laufende Tour
+   * @param {object} vorgabe    { auftragNummer, ladeStopp, zielStopp,
+   *                              zielStadt, route, passtAufEtappen }
+   * @returns {{ok: boolean, grund?: string, neuerStopp?: boolean}}
+   */
+  function zuladen(t, vorgabe) {
+    if (!t || t.abgeschlossen) return { ok: false, grund: "Die Tour ist schon zu Ende" };
+
+    const { auftragNummer, gutId, tonnen,
+            ladeStopp, zielStopp, zielStadt, route } = vorgabe || {};
+    if (!auftragNummer) return { ok: false, grund: "Keine Sendung angegeben" };
+    // Ein Stoppeintrag trägt IMMER Nummer, Ware und Tonnage. Die
+    // Abrechnung teilt Sprit und Kilometer nach Tonnage auf; ein
+    // Eintrag ohne sie macht aus jeder Rechnung ein NaN, und zwar
+    // erst Tage später bei der Ankunft.
+    if (!(tonnen > 0)) return { ok: false, grund: "Sendung ohne Gewicht" };
+
+    // Ein Zwischenhalt wird erst zu einem echten Stopp gemacht: Die
+    // Etappe, auf der er liegt, wird in zwei geteilt. Danach ist er
+    // ein Stopp wie jeder andere, und der Rest der Funktion muss
+    // nichts von der Unterscheidung wissen.
+    let ladeStoppIndex = ladeStopp;
+    if (vorgabe.neuerHalt) {
+      const geteilt = etappeTeilen(t, vorgabe.neuerHalt);
+      if (!geteilt.ok) return geteilt;
+      ladeStoppIndex = geteilt.stoppIndex;
+    }
+
+    // Bedingung 1: nur Stopps vor dem Wagen.
+    if (!(ladeStoppIndex > t.etappeIndex) || ladeStoppIndex >= t.stopps.length) {
+      return { ok: false, grund: "Den Ladeort hat der Wagen schon hinter sich" };
+    }
+
+    // Bedingung 2: Ziel liegt hinter dem Ladeort oder kommt hinten dran.
+    const haengtAn = zielStopp === undefined || zielStopp === null;
+    if (!haengtAn && !(zielStopp > ladeStoppIndex)) {
+      return { ok: false, grund: "Der Zielort liegt vor dem Ladeort" };
+    }
+    if (haengtAn && !route) {
+      return { ok: false, grund: "Keine Strecke zum neuen Zielort" };
+    }
+
+    // Bedingung 3 prüft der Aufrufer - er kennt den Laderaum.
+    if (typeof vorgabe.passtAufEtappen === "function") {
+      const pruefung = vorgabe.passtAufEtappen();
+      if (pruefung && pruefung.passt === false) {
+        return { ok: false, grund: pruefung.grund || "Passt nicht dazu" };
+      }
+    }
+
+    const eintrag = { auftragNummer, gutId, tonnen };
+
+    t.stopps[ladeStoppIndex].laden = (t.stopps[ladeStoppIndex].laden || [])
+      .concat([{ ...eintrag }]);
+
+    if (haengtAn) {
+      t.stopps.push({ stadt: zielStadt, laden: [], abladen: [{ ...eintrag }] });
+      t.etappen.push({ typ: "hauptlauf", route });
+    } else {
+      t.stopps[zielStopp].abladen = (t.stopps[zielStopp].abladen || [])
+        .concat([{ ...eintrag }]);
+    }
+
+    // Die Etappen zwischen Zu- und Abladung tragen jetzt mehr Gewicht.
+    // Der vermerkte Wert steuert den Spritverbrauch der Teilstrecke -
+    // bliebe er stehen, führe der Wagen die neue Sendung umsonst.
+    const bis = haengtAn ? t.etappen.length - 1 : zielStopp - 1;
+    for (let i = ladeStoppIndex; i <= bis && i < t.etappen.length; i++) {
+      if (t.etappen[i].verbrauchL === undefined) {
+        t.etappen[i].tonnenAnBord = (t.etappen[i].tonnenAnBord || 0) + tonnen;
+        if (t.etappen[i].typ === "anfahrt") t.etappen[i].typ = "hauptlauf";
+      }
+    }
+
+    // Der Wagen steht vielleicht gerade an genau der Rampe, an der die
+    // neue Sendung zusteigt. Dann wird die Standzeit neu bemessen -
+    // sonst fährt er mit einer Sendung mehr in derselben Zeit los.
+    if (t.stehtBis && t.etappeIndex === ladeStoppIndex) {
+      standzeitSetzen(t, ladeStoppIndex);
+    }
+
+    benachrichtigen();
+    return { ok: true, neuerStopp: haengtAn, ladeStopp: ladeStoppIndex };
+  }
+
+  /**
+   * Eine Etappe an einer Zwischenstadt in zwei teilen.
+   *
+   * Der heikle Fall ist die Etappe, auf der der Wagen GERADE fährt:
+   * `gefahreneKm` zählt innerhalb der Etappe, und nach der Teilung
+   * muss es weiter in die erste Hälfte fallen. Deshalb wird die neue
+   * Teilstrecke wirklich berechnet und nicht aus den Abschnitten
+   * summiert - und wenn sie kürzer ausfällt als das schon Gefahrene,
+   * wird die Teilung abgelehnt statt den Wagen zurückzusetzen.
+   */
+  function etappeTeilen(t, halt) {
+    const e = halt.etappe;
+    const etappe = t.etappen[e];
+    if (!etappe || e < t.etappeIndex) {
+      return { ok: false, grund: "Diese Etappe ist gefahren" };
+    }
+
+    const von = t.stopps[e].stadt;
+    const nach = t.stopps[e + 1] ? t.stopps[e + 1].stadt : null;
+    if (!nach) return { ok: false, grund: "Etappe ohne Ziel" };
+
+    const ersteHaelfte = Route.berechne(von, halt.stadt);
+    const zweiteHaelfte = Route.berechne(halt.stadt, nach);
+    if (!ersteHaelfte || !zweiteHaelfte) {
+      return { ok: false, grund: `Keine Strecke über ${halt.stadt}` };
+    }
+
+    if (e === t.etappeIndex && ersteHaelfte.km <= t.gefahreneKm) {
+      return { ok: false, grund: `An ${halt.stadt} ist er schon vorbei` };
+    }
+
+    t.etappen.splice(e, 1,
+      { ...etappe, route: ersteHaelfte, verbrauchL: undefined },
+      { typ: etappe.typ, route: zweiteHaelfte });
+    t.stopps.splice(e + 1, 0, { stadt: halt.stadt, laden: [], abladen: [] });
+
+    return { ok: true, stoppIndex: e + 1 };
+  }
+
+  /**
+   * Stopps, die der Wagen noch anfährt - die einzigen, an denen sich
+   * noch etwas ändern lässt. Gibt Index und Stopp zurück, damit der
+   * Aufrufer nicht selbst zählen muss.
+   */
+  function offeneStopps(t) {
+    if (!t || t.abgeschlossen) return [];
+    const raus = [];
+    for (let i = t.etappeIndex + 1; i < t.stopps.length; i++) {
+      raus.push({ index: i, stopp: t.stopps[i] });
+    }
+    return raus;
+  }
+
   return {
     SCHNITT_KMH,
     SCHNITT_STANDARD,
@@ -457,6 +659,9 @@ const Fahrt = (function () {
     takt,
     abschliessen,
     abbrechen,
+    zuladen,
+    offeneStopps,
+    zwischenhalte,
     zuruecksetzen,
     aktuelleEtappe,
     naechsterStopp,

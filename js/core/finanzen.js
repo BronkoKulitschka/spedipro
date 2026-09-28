@@ -21,6 +21,11 @@ const Finanzen = (function () {
     // Erlöse
     8400: { name: "Frachterlöse", art: "erloes" },
     8200: { name: "Sonstige Erlöse", art: "erloes" },
+    // Erlösschmälerungen stehen im Kontenrahmen bewusst neben den
+    // Erlösen und nicht im Aufwand: Ein Abzug ist kein Kostenposten,
+    // sondern Geld, das nie kam. Wer im Monatsbericht nur eine
+    // kleinere Frachterlös-Zeile sähe, wüsste nie, woran es lag.
+    8700: { name: "Erlösschmälerungen", art: "erloes" },
 
     // Fahrzeugkosten - alles, was einem Fahrzeug zurechenbar ist
     4500: { name: "Kraftstoffe", art: "aufwand", gruppe: "fahrzeug" },
@@ -203,6 +208,16 @@ const Finanzen = (function () {
     buchen(8400, auftrag.entgelt,
       `${auftrag.nummer}: ${auftrag.vonName} → ${auftrag.nachName}`,
       { fahrzeugId: fahrzeug.id, auftrag: auftrag.nummer, vorgang });
+
+    // Die volle Fracht steht auf 8400, der Abzug getrennt daneben.
+    // Dadurch bleibt im Verlauf ablesbar, was die Tour wert WAR und
+    // was die Verspätung davon genommen hat - zwei Zeilen, die sich
+    // der Spieler sonst selbst ausrechnen müsste.
+    if (auftrag.verspaetungAbzug > 0) {
+      buchen(8700, -auftrag.verspaetungAbzug,
+        `${auftrag.nummer}: ${auftrag.verspaetungStunden} Std nach Frist`,
+        { fahrzeugId: fahrzeug.id, auftrag: auftrag.nummer, vorgang });
+    }
 
     spritBuchen(fahrzeug, verbrauchL, `Tour ${auftrag.nummer}`, vorgang);
     reifenBuchen(fahrzeug, km, `Tour ${auftrag.nummer}`, vorgang);

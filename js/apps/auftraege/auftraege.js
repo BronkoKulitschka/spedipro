@@ -59,51 +59,13 @@ const AuftraegeApp = (function () {
    * sichtbar, aber ohne Zahlen: Man soll sehen, was es gäbe, auch wenn
    * man es gerade nicht fahren kann.
    */
-  function bewerten(auftrag, flotte) {
-    const g = Auftraege.gut(auftrag);
-    const passend = flotte.filter(
-      (f) => Ladung.kannLaden(f, g) && Ladung.maxMengeTonnen(f, g) >= auftrag.tonnen
-    );
-
-    let bestes = null;
-    let anfahrt = null;
-    passend.forEach((f) => {
-      const r = f.standort === auftrag.vonName
-        ? { km: 0 }
-        : Route.berechne(f.standort, auftrag.vonName);
-      if (!r) return;
-      if (!anfahrt || r.km < anfahrt.km) { anfahrt = r; bestes = f; }
-    });
-
-    if (!bestes) {
-      return {
-        auftrag, gut: g, fahrzeug: null, anfahrtKm: null,
-        db: null, jeTag: null, stunden: null,
-        grund: passend.length === 0 ? "kein passendes Fahrzeug" : "keine Strecke"
-      };
-    }
-
-    const aufbau = String(bestes.aufbautyp || "standard").toLowerCase();
-    const gesamtKm = anfahrt.km + auftrag.km;
-    const stunden = Auftraege.dauerStunden(gesamtKm)
-      + Kostensaetze.standzeit("laden", aufbau)
-      + Kostensaetze.standzeit("abladen", aufbau);
-
-    // Seit 0.15.40 über Kalkulation. Vorher stand hier eine eigene
-    // Kopie von "Entgelt minus Sprit" - ohne den Verschleiß, den das
-    // Abrechnen bucht. Die Liste sortierte also nach einer Zahl, die
-    // es nachher nicht gab.
-    const e = Kalkulation.tour({
-      fahrzeug: bestes, erloes: auftrag.entgelt, km: gesamtKm,
-      tonnen: auftrag.tonnen, stunden });
-
-    return {
-      auftrag, gut: g, fahrzeug: bestes, anfahrtKm: anfahrt.km,
-      sprit: e.sprit, db: e.deckungsbeitrag, stunden,
-      jeTag: e.jeTag,
-      grund: ""
-    };
-  }
+  /*
+   * bewerten() ist seit 0.15.44 Auftraege.bewerten() im Kern.
+   * Grund: Die Disposition braucht dieselbe Rechnung, und eine zweite
+   * Kopie wäre genau der Fehler, den der Kommentar in der Funktion
+   * selbst beschreibt - eine Liste, die nach einer Zahl sortiert, die
+   * es nachher nicht gibt.
+   */
 
   /** Die Liste, wie sie nach Filter, Suche und Sortierung aussieht. */
   function zeilen() {
@@ -130,7 +92,7 @@ const AuftraegeApp = (function () {
 
     // Erst filtern, dann rechnen: Jede Bewertung kostet mehrere
     // Streckensuchen, und die sind das Teuerste an dieser Liste.
-    let bewertet = liste.map((a) => bewerten(a, flotte));
+    let bewertet = liste.map((a) => Auftraege.bewerten(a, flotte));
 
     if (filter === "ladbar") {
       bewertet = bewertet.filter((z) => z.fahrzeug !== null);

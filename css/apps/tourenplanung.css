@@ -2264,3 +2264,61 @@
 /* Ein Halt im Frachtbrief: dieselbe Zeile wie eine Sendung vorher,
    aber mit der Stadt als Hauptsache. */
 .tour-halt-kurz .tour-etappe-weg { font-weight: bold; }
+
+/* ---------- Ordnung der Frachtliste ----------
+   Eine Zeile über der Liste: wonach sortiert wird und ob Unladbares
+   ausgeblendet ist. Die Trefferflächen kommen aus win98.css
+   (--ziel-min), die Beschriftungen stehen sichtbar daneben statt im
+   Tooltip - docs/optik-und-bedienung.md, Regel 31 und 47. */
+.tour-frachtordnung {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.36rem 0.73rem;
+  margin: 0.2rem 0 0.45rem 0;
+  font-size: var(--fs-klein);
+}
+
+.tour-ordnung-feld,
+.tour-ordnung-haken {
+  display: flex;
+  align-items: center;
+  gap: 0.36rem;
+  min-height: var(--ziel-min);
+  cursor: pointer;
+}
+
+.tour-ordnung-feld .tour-feld {
+  max-width: 100%;
+}
+
+.tour-ordnung-haken input {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+
+/* Was die Liste nicht zeigt, sagt sie. Eine stillschweigend gekappte
+   Liste ist eine Liste, die lügt. */
+.tour-listenfuss {
+  padding: 0.2rem 0.45rem 0.45rem;
+  font-size: var(--fs-klein);
+  color: var(--win-grey-darker);
+}
+
+/* ---------- Unterwegs zuladen ----------
+   Die Liste klappt unter der laufenden Tour auf. Eingerückt und
+   abgesetzt, damit klar ist, zu welchem Wagen sie gehört - die
+   Umschließung trägt hier die Zuordnung, nicht die Nähe
+   (docs/optik-und-bedienung.md, Regel 49). */
+.tour-zuladeliste {
+  margin: 0.36rem 0 0.55rem 0.9rem;
+  border-left: 2px solid var(--bevel-dunkel);
+  padding-left: 0.55rem;
+}
+
+.tour-laufend-aktion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.36rem;
+}

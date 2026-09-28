@@ -228,9 +228,100 @@ const Kalkulation = (function () {
              klasse: STUFEN[index].klasse, vielfaches };
   }
 
+  // ==================================================================
+  // Verspätung
+  // ==================================================================
+  //
+  // Bis 0.15.43 kostete eine gerissene Lieferfrist nichts: Das Entgelt
+  // wurde ungekürzt gebucht, "(verspätet)" war ein Wort ohne Betrag.
+  // Damit lief der ganze Zeitapparat - Ladefenster, Wartezeit,
+  // Ruhezeiten, Fristbalken - auf eine Folge zu, die es nicht gab.
+  // Eine Wahl ohne Folgen ist keine Wahl (docs/spieldesign.md, Regel 5).
+  //
+  // Die Staffel ist eine Spielgröße, keine belegte Zahl - sie gehört
+  // zu dem, was der Spieler ERLEBT, nicht zu dem, was er nachrechnet
+  // (docs/kosten-1994.md). Gewählt ist sie nach drei Bedingungen:
+  //
+  //   1. In einem Satz merkbar: zehn Prozent je angefangene zwölf
+  //      Stunden. Wer die Regel nicht im Kopf behalten kann, kann sie
+  //      nicht einplanen.
+  //   2. Gestaffelt statt Fallbeil. Zwei Stunden zu spät ist nicht
+  //      dasselbe wie zwei Tage - sonst wäre nach der ersten Minute
+  //      Verspätung alles egal, und genau das erzeugt die dominante
+  //      Strategie "dann eben gar nicht beeilen".
+  //   3. Mit Deckel bei der Hälfte. Ohne ihn könnte eine einzige
+  //      verpatzte Tour im Einstieg den Betrieb umbringen
+  //      (docs/spieldesign.md, Regel 27: kein Bankrott in der
+  //      Einführung). Der Kunde zahlt immer noch die Hälfte - die
+  //      Ware ist ja da.
+  const VERSPAETUNG_STUFE_STUNDEN = 12;
+  const VERSPAETUNG_JE_STUFE = 0.10;
+  const VERSPAETUNG_HOECHSTENS = 0.50;
+
+  /**
+   * Was eine Verspätung kostet.
+   *
+   * Dieselbe Funktion beantwortet zwei Fragen: "Was wird es kosten,
+   * wenn ich diesen Wagen schicke?" (mit der voraussichtlichen
+   * Ankunft) und "Was hat es gekostet?" (mit der tatsächlichen). Zwei
+   * getrennte Rechnungen wären zwei Gelegenheiten, auseinanderzulaufen -
+   * und der Spieler würde uns die erste zu Recht nicht mehr glauben.
+   */
+  function verspaetung(entgelt, frist, ankunft) {
+    const betrag = Math.max(0, Math.round(entgelt || 0));
+    const leer = { stunden: 0, stufen: 0, anteil: 0, abzug: 0,
+                   entgelt: betrag, spaet: false, satz: "" };
+    if (!frist || !ankunft) return leer;
+
+    const stundenRoh = (new Date(ankunft) - new Date(frist)) / 3600000;
+    if (stundenRoh <= 0) return leer;
+
+    const stunden = Math.round(stundenRoh);
+    const stufen = Math.ceil(stundenRoh / VERSPAETUNG_STUFE_STUNDEN);
+    const anteil = Math.min(VERSPAETUNG_HOECHSTENS, stufen * VERSPAETUNG_JE_STUFE);
+    const abzug = Math.round(betrag * anteil);
+
+    return {
+      stunden, stufen, anteil, abzug,
+      entgelt: betrag - abzug,
+      spaet: true,
+      satz: verspaetungSatz(stunden, anteil, abzug)
+    };
+  }
+
+  /**
+   * Der Satz dazu, in der Sprache des Fahrers.
+   *
+   * Nicht "Konventionalstrafe 20 %", sondern was ein Mensch sagen
+   * würde. Der Spieler soll nicht über die Worte nachdenken müssen,
+   * sondern sofort wissen, ob es gut war oder nicht.
+   */
+  function verspaetungSatz(stunden, anteil, abzug) {
+    const prozent = Math.round(anteil * 100);
+    // Unter zwei Tagen in Stunden - "2 Tage" für 36 Stunden wäre
+    // gerundet richtig und trotzdem gelogen.
+    const zeit = stunden === 1 ? "Eine Stunde"
+      : stunden < 48 ? `${stunden} Stunden`
+      : `${Math.round(stunden / 24)} Tage`;
+    const geld = `${abzug.toLocaleString("de-DE")} DM`;
+
+    if (anteil >= VERSPAETUNG_HOECHSTENS) {
+      return `${zeit} zu spät - der Kunde zahlt nur die Hälfte. ` +
+             `${geld} weg.`;
+    }
+    if (prozent <= 10) {
+      return `${zeit} zu spät - er zieht ${prozent} % ab. ${geld} weg.`;
+    }
+    return `${zeit} zu spät - ${prozent} % Abzug. ${geld} weg.`;
+  }
+
   return {
     TAGE_JE_MONAT,
     STUFEN,
+    VERSPAETUNG_STUFE_STUNDEN,
+    VERSPAETUNG_JE_STUFE,
+    VERSPAETUNG_HOECHSTENS,
+    verspaetung,
     urteil,
     abschreibungJeMonat,
     fixkostenJeMonat,

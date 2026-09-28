@@ -468,6 +468,21 @@ const TourenplanungApp = (function () {
             const frist = auftrag ? new Date(auftrag.lieferFrist) : null;
             const ankunft = Fahrt.ankunft(t);
             const zuSpaet = frist && ankunft > frist;
+            // Was die Verspätung nach jetzigem Stand kosten wird.
+            // Der Wagen fährt noch - der Betrag kann sich ändern, und
+            // genau deshalb steht er hier: Er ist der Grund, eine
+            // laufende Tour im Auge zu behalten.
+            const spaetKosten = (zuSpaet && auftrag)
+              ? Kalkulation.verspaetung(auftrag.entgelt, frist, ankunft)
+              : null;
+
+            // Was der Wagen auf seiner Reststrecke noch mitnehmen
+            // könnte. Die Zahl steht am Knopf, damit man nicht erst
+            // hineinsehen muss, um zu wissen, ob sich das lohnt.
+            const kandidaten = zuladeKandidaten(t);
+            const offeneListe = (zuladenFuer === t.fahrzeug.id)
+              ? zuladeListe(t, kandidaten)
+              : "";
 
             return `
               <li class="tour-laufend ${ruht ? "ruht" : ""}">
@@ -498,15 +513,24 @@ const TourenplanungApp = (function () {
                   ${Math.round(Fahrt.gesamtKm(t)).toLocaleString("de-DE")} km ·
                   ${stand.gesamt > 1 && ziel ? `nächster Halt ${ziel.stadt} · ` : ""}
                   Ankunft ${Spielzeit.formatiereMitUhrzeit(ankunft)}
-                  ${zuSpaet ? `<span class="tour-warnung">nach Frist</span>` : ""}
+                  ${spaetKosten
+                    ? `<span class="tour-warnung">${spaetKosten.satz}</span>`
+                    : ""}
                 </div>
                 <div class="tour-laufend-aktion">
+                  ${kandidaten.length > 0
+                    ? `<button class="win98-button bevel-out"
+                               data-tour-zuladen="${t.fahrzeug.id}">
+                         ＋ Zuladen (${kandidaten.length})
+                       </button>`
+                    : ""}
                   <button class="win98-button bevel-out tour-abbruch"
                           data-tour-abbrechen="${t.fahrzeug.id}"
                           title="Der Wagen fährt den nächsten Halt noch an und bleibt dort">
                     ⨯ Tour abbrechen
                   </button>
                 </div>
+                ${offeneListe}
               </li>
             `;
           }).join("")}
@@ -712,7 +736,7 @@ const TourenplanungApp = (function () {
     if (!s) {
       return `
         <div class="tour-ablauf">
-          ${nachholhinweis()}${ankunftsmeldung()}${abbruchmeldung()}
+          ${nachholhinweis()}${ankunftsmeldung()}${abbruchmeldung()}${zuladehinweis()}
           <div class="tour-schrittinhalt">
             ${laufendeFahrten()}
             <div class="tour-dispo-leer">
@@ -726,7 +750,7 @@ const TourenplanungApp = (function () {
 
     return `
       <div class="tour-ablauf">
-        ${nachholhinweis()}${ankunftsmeldung()}${abbruchmeldung()}
+        ${nachholhinweis()}${ankunftsmeldung()}${abbruchmeldung()}${zuladehinweis()}
         ${frachtbrief()}
         <div class="tour-schrittinhalt">${schrittInhalt()}</div>
         ${laufendeFahrten()}
@@ -1963,6 +1987,296 @@ const TourenplanungApp = (function () {
   }
 
   /** Der Balken einer Auftragszeile: verbleibende Standzeit am Markt. */
+  // ---------- Ordnung der Frachtliste ----------
+  //
+  // Bis 0.15.43 stand hier `frachten.slice(0, 15)` auf einer
+  // unsortierten Liste - also die Erzeugungsreihenfolge, gekappt bei
+  // fünfzehn. Der beste Auftrag einer Stadt konnte damit unsichtbar
+  // sein, obwohl er offen war. Das ist die Stelle, an der der Spieler
+  // seine eigentliche Entscheidung trifft; im Auftragsprogramm nebenan
+  // gab es fünf Sortierungen, hier keine.
+  //
+  // Die Worte sind bewusst dieselben wie dort: Zwei Namen für dieselbe
+  // Sache sind zwei Sachen, solange der Spieler es nicht besser weiß.
+  // Weggelassen sind nur die beiden, die hier keinen Sinn ergeben -
+  // "Nähe zur Flotte" und "Ab meinen Standorten": In der Disposition
+  // steht man bereits in einer Stadt.
+  const FRACHT_SORTIERUNGEN = [
+    { id: "jeTag", titel: "Deckungsbeitrag je Tag" },
+    { id: "entgelt", titel: "Entgelt" },
+    { id: "frist", titel: "Frist zuerst" },
+    { id: "km", titel: "Entfernung" }
+  ];
+
+  // Wie viele Zeilen gezeigt werden. Was darüber liegt, wird gezählt
+  // und benannt - eine stillschweigend gekappte Liste ist eine Liste,
+  // die lügt.
+  const FRACHT_ZEILEN_MAX = 15;
+
+  let frachtSortierung = "jeTag";
+  let frachtNurLadbare = false;
+
+  /**
+   * Die Frachtliste einer Stadt, geordnet und gefiltert.
+   *
+   * Bewertet wird mit Auftraege.bewerten() - derselben Rechnung, nach
+   * der auch das Auftragsprogramm sortiert und nach der später
+   * abgerechnet wird. Eine eigene Kopie hier wäre eine Liste, die nach
+   * einer Zahl ordnet, die es nachher nicht gibt.
+   */
+  function frachtListe(stadt, kandidaten) {
+    const alle = Auftraege.fuerStadt(stadt);
+    const belegt = mitgeplanteLadung();
+
+    const ladbar = (a) => {
+      const g = Auftraege.gut(a);
+      return kandidaten.some((f) => Ladung.kannLaden(f, g)
+        && Ladung.restMengeTonnen(f, belegt, g) >= a.tonnen);
+    };
+
+    const gefiltert = frachtNurLadbare ? alle.filter(ladbar) : alle;
+
+    const bewertet = gefiltert.map((a) => ({
+      auftrag: a,
+      wert: Auftraege.bewerten(a, kandidaten)
+    }));
+
+    const zahl = (x) => (x === null || x === undefined || isNaN(x)) ? -Infinity : x;
+    bewertet.sort((x, y) => {
+      switch (frachtSortierung) {
+        case "entgelt": return y.auftrag.entgelt - x.auftrag.entgelt;
+        case "frist":   return new Date(x.auftrag.lieferFrist) - new Date(y.auftrag.lieferFrist);
+        case "km":      return x.auftrag.km - y.auftrag.km;
+        default:        return zahl(y.wert.jeTag) - zahl(x.wert.jeTag);
+      }
+    });
+
+    return {
+      gesamt: alle.length,
+      gezeigt: bewertet.slice(0, FRACHT_ZEILEN_MAX).map((x) => x.auftrag),
+      verborgen: Math.max(0, bewertet.length - FRACHT_ZEILEN_MAX),
+      weggefiltert: alle.length - gefiltert.length
+    };
+  }
+
+  // ---------- Unterwegs zuladen ----------
+  //
+  // Der Wagen fährt ohnehin über Hannover - dann kann er dort auch
+  // etwas mitnehmen. Das ist der klassische Griff eines Disponenten
+  // und bis 0.15.43 der einzige, den das Modul nicht konnte: Mit dem
+  // Start fiel die ganze Planung weg, und es blieb nur noch
+  // "abbrechen".
+  //
+  // Welcher Auftrag in Frage kommt, entscheidet diese Funktion. Sie
+  // prüft die eine Bedingung, die das Fahrtmodul nicht prüfen kann:
+  // ob die Sendung auf JEDER betroffenen Etappe neben das passt, was
+  // dort schon an Bord ist. Eine Prüfung nur am Ladeort wäre zu
+  // gutmütig - der Wagen ist zwischen zwei Abladungen voller als
+  // danach.
+
+  /** Welcher Wagen gerade seine Zuladeliste offen hat. */
+  let zuladenFuer = null;
+
+  /** Was zuletzt zugeladen wurde - eine Zeile, die wieder weggeht. */
+  let zuladeMeldung = null;
+
+  function zuladeMeldungSetzen(text, art) {
+    zuladeMeldung = text ? { text, art: art || "gut" } : null;
+  }
+
+  function zuladehinweis() {
+    if (!zuladeMeldung) return "";
+    return `
+      <div class="tour-ankunft ${zuladeMeldung.art === "schlecht" ? "tour-mit-schaden" : ""}">
+        <div class="tour-warentitel">
+          ${zuladeMeldung.text}
+          <button class="win98-button bevel-out tour-ankunft-weg"
+                  id="tour-btn-zulade-weg">✕</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function zuladbar(t, auftrag) {
+    const f = t.fahrzeug;
+    const g = Auftraege.gut(auftrag);
+    if (!g) return { ok: false, grund: "Ware unbekannt" };
+
+    const offen = Fahrt.offeneStopps(t);
+    const durchfahrt = Fahrt.zwischenhalte(t);
+
+    // Zwei Arten von Ladeort: ein Halt, den der Wagen ohnehin macht -
+    // oder eine Stadt, durch die er nur fährt. Die zweite ist der
+    // eigentliche Fall; ein Wagen von Hamburg nach München hat zwei
+    // Stopps und kommt an einem Dutzend Städten vorbei.
+    const lade = offen.find((x) => x.stopp.stadt === auftrag.vonName);
+    const halt = lade ? null : durchfahrt.find((x) => x.stadt === auftrag.vonName);
+    if (!lade && !halt) return { ok: false, grund: "Kommt nicht am Ladeort vorbei" };
+
+    // Beim Zwischenhalt wird die Etappe geteilt; der neue Stopp läge
+    // dann an dieser Stelle. Für die Platzprüfung unten reicht das -
+    // geladen wird ja erst dort.
+    const ladeIndex = lade ? lade.index : halt.etappe + 1;
+
+    // Liegt der Zielort weiter hinten auf der Strecke, wird dort nur
+    // abgeladen. Sonst hängt er sich als neuer letzter Halt an.
+    const ziel = offen.find((x) => x.index >= ladeIndex && x.stopp.stadt === auftrag.nachName);
+    const letzterIndex = t.stopps.length - 1;
+
+    // Gerechnet wird in den Indizes VOR der Teilung - Fahrt.ladung()
+    // kennt nur die heutige Stoppliste. Der Zwischenhalt liegt
+    // innerhalb der Etappe `halt.etappe`, die Sendung ist also von
+    // dort an an Bord.
+    const ladePre = halt ? halt.etappe : ladeIndex;
+    const zielPre = ziel ? ziel.index : letzterIndex + 1;
+    const versatz = halt ? 1 : 0;
+
+    // Auf JEDER Etappe von der Zuladung bis zur Abladung prüfen. Eine
+    // Prüfung nur am Ladeort wäre zu gutmütig: Zwischen zwei
+    // Abladungen ist der Wagen voller als danach.
+    for (let i = ladePre; i < zielPre && i <= letzterIndex; i++) {
+      const anBord = Fahrt.ladung(t, i)
+        .map((nr) => Auftraege.nachNummer(nr))
+        .filter(Boolean)
+        .map((a) => ({ gut: Auftraege.gut(a), tonnen: a.tonnen }));
+      const pruefung = Ladung.passtDazu(f, anBord, g, auftrag.tonnen);
+      if (!pruefung.passt) {
+        return {
+          ok: false,
+          grund: i === ladePre
+            ? pruefung.grund
+            : `Ab ${t.stopps[i].stadt} ist kein Platz mehr (${pruefung.grund})`
+        };
+      }
+    }
+
+    const gemeinsam = { ladeStopp: ladeIndex, neuerHalt: halt || null,
+                        ladeOrt: auftrag.vonName, stadt: auftrag.nachName };
+
+    if (ziel) {
+      return { ok: true, ...gemeinsam, zielStopp: ziel.index + versatz, zusatzKm: 0 };
+    }
+
+    const letzterOrt = t.stopps[letzterIndex].stadt;
+    if (letzterOrt === auftrag.nachName) {
+      return { ok: true, ...gemeinsam,
+               zielStopp: letzterIndex + versatz, zusatzKm: 0 };
+    }
+
+    const route = Route.berechne(letzterOrt, auftrag.nachName);
+    if (!route) return { ok: false, grund: `Keine Strecke ${letzterOrt} → ${auftrag.nachName}` };
+
+    return { ok: true, ...gemeinsam, zielStopp: null, route, zusatzKm: route.km };
+  }
+
+  /** Alle Aufträge, die dieser laufenden Tour zugeladen werden können. */
+  function zuladeKandidaten(t) {
+    return Auftraege.offene()
+      .map((a) => ({ auftrag: a, pruefung: zuladbar(t, a) }))
+      .filter((x) => x.pruefung.ok)
+      .sort((x, y) => {
+        // Was nichts an Umweg kostet, zuerst - danach der Erlös.
+        if (x.pruefung.zusatzKm !== y.pruefung.zusatzKm) {
+          return x.pruefung.zusatzKm - y.pruefung.zusatzKm;
+        }
+        return y.auftrag.entgelt - x.auftrag.entgelt;
+      });
+  }
+
+  /** Eine Sendung wirklich zuladen. */
+  function zuladenAusfuehren(fahrzeugId, nummer) {
+    const t = Fahrt.alle().find((x) => x.fahrzeug.id === Number(fahrzeugId));
+    const auftrag = Auftraege.nachNummer(nummer);
+    if (!t || !auftrag) return;
+
+    const pruefung = zuladbar(t, auftrag);
+    if (!pruefung.ok) {
+      zuladeMeldungSetzen(`Geht nicht mehr: ${pruefung.grund}`, "schlecht");
+      dispositionAktualisieren();
+      return;
+    }
+
+    const ergebnis = Fahrt.zuladen(t, {
+      auftragNummer: auftrag.nummer,
+      gutId: auftrag.gutId,
+      tonnen: auftrag.tonnen,
+      ladeStopp: pruefung.ladeStopp,
+      neuerHalt: pruefung.neuerHalt,
+      zielStopp: pruefung.zielStopp,
+      zielStadt: pruefung.stadt,
+      route: pruefung.route
+    });
+
+    if (!ergebnis.ok) {
+      zuladeMeldungSetzen(`Geht nicht mehr: ${ergebnis.grund}`, "schlecht");
+      dispositionAktualisieren();
+      return;
+    }
+
+    // Der Auftrag ist jetzt verplant - sonst böte ihn die Börse
+    // weiterhin an, und zwei Wagen könnten dieselbe Sendung holen.
+    Auftraege.disponieren(auftrag, t.fahrzeug);
+
+    const wo = pruefung.ladeOrt;
+    zuladeMeldungSetzen(
+      `${t.fahrzeug.kennzeichen} nimmt in ${wo} noch ` +
+      `${auftrag.tonnen.toFixed(1)} t nach ${pruefung.stadt} mit` +
+      (pruefung.zusatzKm > 0
+        ? ` - ${pruefung.zusatzKm.toLocaleString("de-DE")} km Umweg.`
+        : " - ohne Umweg."));
+
+    zuladenFuer = null;
+    Speicher.jetztSichern();
+    dispositionAktualisieren();
+  }
+
+  /**
+   * Die aufgeklappte Zuladeliste unter einer laufenden Tour.
+   *
+   * Sie zeigt, was der Wagen auf seiner Reststrecke noch mitnehmen
+   * kann - und zwar mit dem Umweg, den es kostet. Ohne den wäre jede
+   * Zeile gleich gut, und die Wahl wäre keine.
+   */
+  function zuladeListe(t, kandidaten) {
+    if (kandidaten.length === 0) {
+      return `
+        <ul class="tour-auswahlliste tour-zuladeliste">
+          <li class="tour-ware-leer">
+            Auf der Reststrecke liegt nichts, was noch dazupasst.
+          </li>
+        </ul>`;
+    }
+
+    return `
+      <ul class="tour-auswahlliste tour-zuladeliste">
+        ${kandidaten.slice(0, 8).map(({ auftrag: a, pruefung: pr }) => {
+          const g = Auftraege.gut(a);
+          const wo = pr.ladeOrt;
+          return `
+            <li class="tour-auswahl" data-zuladen-auftrag="${a.nummer}"
+                data-zuladen-wagen="${t.fahrzeug.id}">
+              ${ZEILENPFEIL}
+              <span class="tour-auswahl-name">
+                ${wo} → ${pr.stadt}
+                <span class="tour-auftrag-nummer">${a.nummer}</span>
+              </span>
+              <span class="tour-auswahl-zusatz">
+                ${a.tonnen.toFixed(1)} t ${g.name} ·
+                <strong>${a.entgelt.toLocaleString("de-DE")} DM</strong> ·
+                ${pr.zusatzKm > 0
+                  ? `${pr.zusatzKm.toLocaleString("de-DE")} km Umweg`
+                  : `<span class="tour-puenktlich">ohne Umweg</span>`}
+              </span>
+            </li>`;
+        }).join("")}
+        ${kandidaten.length > 8
+          ? `<li class="tour-ware-leer">
+               ${kandidaten.length - 8} weitere kämen auch noch in Frage.
+             </li>`
+          : ""}
+      </ul>`;
+  }
+
   function fristbalken(a, verspaetet) {
     const rest = Auftraege.restanteil(a);
     const stunden = Auftraege.restStunden(a);
@@ -1989,11 +2303,11 @@ const TourenplanungApp = (function () {
    */
   function schrittFracht() {
     const s = tour.stadt;
-    const frachten = Auftraege.fuerStadt(s);
     const angebot = Wirtschaft.angebot(s);
     const kandidaten = frachtKandidaten(s.name);
     const istDepot = Betrieb.depotName() === s.name;
     const vorOrt = verfuegbareFahrzeuge(s.name);
+    const liste = frachtListe(s, kandidaten);
 
     return `
       ${schrittTitel(`Was soll ab ${s.name} gefahren werden?`,
@@ -2001,12 +2315,46 @@ const TourenplanungApp = (function () {
           ? `${vorOrt.length} Fahrzeug${vorOrt.length > 1 ? "e" : ""} vor Ort`
           : "kein Fahrzeug vor Ort")}
 
-      <div class="tour-ausgang-teil">Feste Aufträge (${frachten.length})</div>
+      <div class="tour-ausgang-teil">Feste Aufträge (${liste.gesamt})</div>
+
+      <div class="tour-frachtordnung">
+        <label class="tour-ordnung-feld">
+          Sortiert nach
+          <select id="tour-fracht-sortierung" class="tour-feld">
+            ${FRACHT_SORTIERUNGEN.map((o) => `
+              <option value="${o.id}"${o.id === frachtSortierung ? " selected" : ""}>
+                ${o.titel}
+              </option>`).join("")}
+          </select>
+        </label>
+        <label class="tour-ordnung-haken">
+          <input type="checkbox" id="tour-fracht-ladbar"
+                 ${frachtNurLadbare ? "checked" : ""}>
+          Nur was ich laden kann
+        </label>
+      </div>
+
       <ul class="tour-auswahlliste tour-liste-voll">
-        ${frachten.length === 0
+        ${liste.gesamt === 0
           ? `<li class="tour-ware-leer">Zurzeit keine offenen Aufträge.</li>`
-          : frachten.slice(0, 15).map((a) => frachtZeileAuftrag(a, kandidaten)).join("")}
+          : liste.gezeigt.length === 0
+            ? `<li class="tour-ware-leer">
+                 Von ${liste.gesamt} Aufträgen passt keiner auf einen Wagen,
+                 der hier steht.
+               </li>`
+            : liste.gezeigt.map((a) => frachtZeileAuftrag(a, kandidaten)).join("")}
       </ul>
+
+      ${liste.verborgen > 0 || liste.weggefiltert > 0
+        ? `<div class="tour-listenfuss">
+             ${liste.verborgen > 0
+               ? `${liste.verborgen} weitere stehen weiter unten in der Ordnung.`
+               : ""}
+             ${liste.weggefiltert > 0
+               ? `${liste.weggefiltert} ausgeblendet, weil nichts sie laden kann.`
+               : ""}
+           </div>`
+        : ""}
 
       <div class="tour-ausgang-teil">Warenangebot der Region (${angebot.length})</div>
       <ul class="tour-auswahlliste tour-liste-voll">
@@ -2446,12 +2794,26 @@ const TourenplanungApp = (function () {
       const a = tour.auftrag;
       const m = Auftraege.terminMachbar(a, f.standort);
       const gesamtKm = anfahrtKm + a.km;
+
+      // Der Abzug für eine absehbare Verspätung geht in die Zahlen
+      // ein, mit denen der Spieler die Wagen VERGLEICHT - nicht bloß
+      // in eine Warnung daneben. Ein Wagen, der die Frist reißt,
+      // verdient weniger, und das soll man am Deckungsbeitrag sehen,
+      // bevor man ihn losschickt. Gerechnet wird mit derselben
+      // Staffel, die nachher abrechnet.
+      const v = Kalkulation.verspaetung(a.entgelt, a.lieferFrist,
+                                        m ? m.ankunft : null);
       const e = Kalkulation.tour({
-        fahrzeug: f, erloes: a.entgelt, km: gesamtKm, tonnen: a.tonnen });
+        fahrzeug: f, erloes: v.entgelt, km: gesamtKm, tonnen: a.tonnen });
       return {
+        // entgelt ist der volle Frachtpreis, wie er im Auftrag steht -
+        // der Abzug wird daneben ausgewiesen, nicht hineingerechnet.
+        // Sonst stünde in der Auftragsliste 905 DM und hier 724 DM,
+        // und der Spieler hätte zwei Zahlen ohne den Weg dazwischen.
         tonnen: a.tonnen, km: a.km, anfahrtKm, entgelt: a.entgelt,
         sprit: e.sprit, db: e.deckungsbeitrag, machbarkeit: m,
-        puenktlich: Boolean(m && m.puenktlich)
+        puenktlich: Boolean(m && m.puenktlich),
+        verspaetung: v
       };
     }
 
@@ -2464,7 +2826,8 @@ const TourenplanungApp = (function () {
       fahrzeug: f, erloes: entgelt, km: anfahrtKm + km, tonnen });
     return {
       tonnen, km, anfahrtKm, entgelt, sprit: e.sprit, db: e.deckungsbeitrag,
-      machbarkeit: null, puenktlich: true
+      machbarkeit: null, puenktlich: true,
+      verspaetung: null
     };
   }
 
@@ -2497,14 +2860,17 @@ const TourenplanungApp = (function () {
           Zustand ${Math.round(Verschleiss.gesamtzustand(f))} %
         </span>
         <span class="tour-auswahl-zusatz">
-          Erlös ${e.entgelt.toLocaleString("de-DE")} DM ·
+          Erlös ${e.entgelt.toLocaleString("de-DE")} DM${
+            e.verspaetung && e.verspaetung.spaet
+              ? ` − ${e.verspaetung.abzug.toLocaleString("de-DE")} DM zu spät`
+              : ""} ·
           Sprit ${e.sprit.toLocaleString("de-DE")} DM ·
           Deckungsbeitrag
           <strong class="${e.db > 0 ? "tour-positiv" : "tour-negativ"}">
             ${e.db.toLocaleString("de-DE")} DM
           </strong>
-          ${e.machbarkeit && !e.puenktlich
-            ? `<span class="tour-warnung">Liefertermin nicht zu halten</span>`
+          ${e.verspaetung && e.verspaetung.spaet
+            ? `<span class="tour-warnung">${e.verspaetung.satz}</span>`
             : ""}
         </span>
       </li>
@@ -3920,6 +4286,25 @@ const TourenplanungApp = (function () {
       });
     }
 
+    // Ordnung der Frachtliste. Die Wahl bleibt über den Schritt hinaus
+    // stehen - wer nach Frist sortiert, meint das auch für die nächste
+    // Stadt.
+    const sortierFeld = dispo.querySelector("#tour-fracht-sortierung");
+    if (sortierFeld) {
+      sortierFeld.addEventListener("change", () => {
+        frachtSortierung = sortierFeld.value;
+        dispositionAktualisieren({ nurListe: true });
+      });
+    }
+
+    const ladbarHaken = dispo.querySelector("#tour-fracht-ladbar");
+    if (ladbarHaken) {
+      ladbarHaken.addEventListener("change", () => {
+        frachtNurLadbare = ladbarHaken.checked;
+        dispositionAktualisieren({ nurListe: true });
+      });
+    }
+
     // Nur die angefangene Etappe verwerfen - die schon festgelegten
     // bleiben stehen. Ohne das bliebe nur das Kreuz, das die ganze
     // Planung wegwirft.
@@ -3980,6 +4365,33 @@ const TourenplanungApp = (function () {
 
     // Tour abbrechen. Mit Rückfrage: Was an Bord ist, platzt, und das
     // ist nicht rückgängig zu machen.
+    // Zuladeliste auf- und zuklappen. Ein Klick auf denselben Wagen
+    // schließt sie wieder - der Knopf ist der Umschalter, es gibt
+    // keinen zweiten zum Schließen.
+    dispo.querySelectorAll("[data-tour-zuladen]").forEach((knopf) => {
+      knopf.addEventListener("click", () => {
+        const id = Number(knopf.getAttribute("data-tour-zuladen"));
+        zuladenFuer = (zuladenFuer === id) ? null : id;
+        dispositionAktualisieren();
+      });
+    });
+
+    dispo.querySelectorAll("[data-zuladen-auftrag]").forEach((zeile) => {
+      zeile.addEventListener("click", () => {
+        zuladenAusfuehren(
+          zeile.getAttribute("data-zuladen-wagen"),
+          zeile.getAttribute("data-zuladen-auftrag"));
+      });
+    });
+
+    const zuladeWeg = dispo.querySelector("#tour-btn-zulade-weg");
+    if (zuladeWeg) {
+      zuladeWeg.addEventListener("click", () => {
+        zuladeMeldungSetzen(null);
+        dispositionAktualisieren();
+      });
+    }
+
     dispo.querySelectorAll("[data-tour-abbrechen]").forEach((knopf) => {
       knopf.addEventListener("click", () => {
         const id = knopf.getAttribute("data-tour-abbrechen");
@@ -4348,8 +4760,11 @@ const TourenplanungApp = (function () {
       : Auftraege.dauerStunden(gesamtKm)
           + Kostensaetze.standzeit("laden", aufbau)
           + Kostensaetze.standzeit("abladen", aufbau)) * zeitAnteil;
+    // Gerechnet wird mit dem, was der Kunde zahlt, nicht mit dem, was
+    // auf dem Frachtbrief steht. Auftraege.zustellen() hat den Abzug
+    // eben bestimmt; hier wird er nur noch gelesen.
     const ergebnis = Kalkulation.tour({
-      fahrzeug: f, erloes: auftrag.entgelt, km: gesamtKm,
+      fahrzeug: f, erloes: auftrag.entgeltGezahlt, km: gesamtKm,
       stunden: bindungStunden, verbrauchL
     });
     const spritkosten = ergebnis.sprit;
@@ -4360,7 +4775,10 @@ const TourenplanungApp = (function () {
       `${f.kennzeichen}: ${auftrag.vonName} → ${auftrag.nachName}, ` +
       `${auftrag.tonnen.toFixed(1)} t ${g.name}, ` +
       `${ergebnis.reingewinn.toLocaleString("de-DE")} DM Reingewinn` +
-      (auftrag.puenktlich ? "" : " (verspätet)"),
+      (auftrag.verspaetungAbzug > 0
+        ? ` — ${Kalkulation.verspaetung(
+              auftrag.entgelt, auftrag.lieferFrist, auftrag.zugestelltAm).satz}`
+        : ""),
       { auftrag: auftrag.nummer, fahrzeugId: f.id, deckungsbeitrag,
         reingewinn: ergebnis.reingewinn }
     );
@@ -4369,10 +4787,13 @@ const TourenplanungApp = (function () {
       art: "tour",
       text: `${auftrag.nummer}: ${auftrag.vonName} → ${auftrag.nachName}, ` +
             `${auftrag.tonnen.toFixed(1)} t ${g.name}` +
-            (auftrag.puenktlich ? "" : " (verspätet)"),
+            (auftrag.verspaetungAbzug > 0
+              ? ` (${auftrag.verspaetungStunden} Std zu spät, ` +
+                `${auftrag.verspaetungAbzug.toLocaleString("de-DE")} DM Abzug)`
+              : ""),
       km: gesamtKm,
       tage,
-      erloes: auftrag.entgelt,
+      erloes: auftrag.entgeltGezahlt,
       kosten: ergebnis.fahrtkosten,
       daten: {
         auftrag: auftrag.nummer,
@@ -5196,6 +5617,13 @@ const TourenplanungApp = (function () {
      * werden muss der kaputte Zustand trotzdem, denn er ist der Grund,
      * warum die Tour ihn überhaupt anzeigt.
      */
+    /* Prüfhaken für browsertest-zuladen.js: Ob eine Sendung auf eine
+       laufende Tour passt, ist eine Rechnung über mehrere Etappen -
+       sie lässt sich von außen nicht nachbauen, ohne sie zu kopieren. */
+    __zuladbar: zuladbar,
+    __zuladeKandidaten: zuladeKandidaten,
+    __zuladenAusfuehren: zuladenAusfuehren,
+
     __reihenfolge: () => (tour.reihenfolge ? tour.reihenfolge.slice() : null),
     __reihenfolgeSetzen: (folge) => {
       tour.reihenfolge = folge;

@@ -297,40 +297,70 @@ const Speicher = (function () {
       });
     });
 
-    startflotteRetten();
+    standorteVergleichen(stand);
 
     return nachholen(stand);
   }
 
   /**
-   * Einmalige Reparatur für Spielstände bis 0.15.16.
+   * Wächter gegen die Art Fehler, die 0.15.43 gekostet hat.
    *
-   * Die Startflotte entsteht, sobald die Karte zum ersten Mal zeichnet -
-   * also bevor ein Depot gewählt ist. Sie blieb deshalb am Notbehelfs-
-   * ort Frankfurt am Main stehen, auch wenn die Spedition anderswo
-   * gegründet wurde. In der Stadtseite der Tourenplanung stand dann im
-   * Depot kein Fahrzeug, und es ließ sich keine Tour starten.
+   * Zwischen dem Einlesen des Spielstands und der Nachholsimulation
+   * darf sich kein Fahrzeug bewegt haben. Alles, was in diesem Fenster
+   * einen Standort ändert, ist eine Korrektur am Spielstand - und
+   * genau die gehört hier nicht hin. Die Nachholsimulation danach darf
+   * Fahrzeuge selbstverständlich bewegen; sie fährt sie, sie versetzt
+   * sie nicht.
    *
-   * Eingegriffen wird nur im eindeutig kaputten Zustand: Es gibt ein
-   * Depot, kein Fahrzeug steht dort, und keines ist unterwegs. Eine
-   * bewusst verteilte Flotte bleibt damit unangetastet.
+   * Der Wächter repariert nichts. Er meldet - laut in der Konsole und
+   * sichtbar im Abwesenheitsprotokoll. Ein stiller Wächter wäre
+   * derselbe Fehler noch einmal.
    */
-  function startflotteRetten() {
-    if (!Betrieb.hatDepot()) return;
-    if (Fahrt.anzahl() > 0) return;
-
-    const flotte = FuhrparkApp.alleFahrzeuge();
-    if (flotte.length === 0) return;
-    if (flotte.some((f) => f.standort === Betrieb.depotName())) return;
-
-    FuhrparkApp.zumDepotVersetzen(Betrieb.depotName());
-    protokollEintrag(
-      "hinweis",
-      `${flotte.length} Fahrzeug${flotte.length > 1 ? "e" : ""} ins Depot ` +
-      `${Betrieb.depotName()} gestellt - ${flotte.length > 1 ? "sie standen" : "es stand"} ` +
-      `noch am Gründungsort.`
+  function standorteVergleichen(stand) {
+    const gespeichert = new Map(
+      (stand.fahrzeuge || []).map((f) => [f.id, f.standort])
     );
+
+    FuhrparkApp.alleFahrzeuge().forEach((f) => {
+      if (!gespeichert.has(f.id)) return;
+      const vorher = gespeichert.get(f.id);
+      if (vorher === f.standort) return;
+
+      const meldung =
+        `${f.kennzeichen || "Fahrzeug " + f.id} stand beim Sichern in ` +
+        `${vorher} und nach dem Laden in ${f.standort}. Beim Laden wird ` +
+        `ein Spielstand wiederhergestellt, nicht korrigiert - ein ` +
+        `Fahrzeug bewegt sich nur über Fahrt.`;
+      console.error("Standort beim Laden verändert: " + meldung);
+      protokollEintrag("hinweis", meldung);
+    });
   }
+
+  /*
+   * Hier stand bis 0.15.43 startflotteRetten(): eine Reparatur, die bei
+   * JEDEM Laden lief und jedes Fahrzeug, das nicht im Depot stand, ins
+   * Depot stellte - kostenlos, ohne Kilometer, ohne Zeit.
+   *
+   * Sie war für Spielstände bis 0.15.16 gedacht, hat die aber nie
+   * erreicht: Seit 0.15.26 steht der Spielstand auf Fassung 3, und
+   * laden() weist eine fremde Fassung ab, bevor die Reparatur
+   * drankam. Getroffen hat sie deshalb ausschließlich gesunde Stände.
+   *
+   * Ihre Annahme - "Depot da, keiner steht drin, keiner fährt, also
+   * kaputt" - beschreibt bei einem Ein-Wagen-Betrieb den Normalzustand
+   * nach jeder Tour. Solange ein Wagen außerhalb des Depots ohnehin
+   * keine Aufträge bekam (bis 0.15.42), fiel das nicht auf; seither
+   * ist Weiterfahren ab dem Zielort der gewollte Fall, und die
+   * Reparatur sägte genau daran.
+   *
+   * Den Fall, für den sie gedacht war, deckt Betrieb.depotSetzen()
+   * selbst ab: Bei der Gründung stellt es die Startflotte ins Depot.
+   *
+   * Merksatz für alles, was hier künftig hinzukommt: Beim Laden wird
+   * ein Spielstand WIEDERHERGESTELLT, nicht korrigiert. Ein Fahrzeug
+   * bewegt sich nur über Fahrt - nie über eine Aufräumfunktion.
+   * browsertest-standort.js nagelt das fest.
+   */
 
   /**
    * Holt die verstrichene Realzeit nach. Nicht nur Fahrzeuge bewegen

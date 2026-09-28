@@ -296,7 +296,10 @@ const Auftraege = (function () {
       angelegtAm: jetzt.toISOString(),
       fahrzeugId: null,
       zugestelltAm: null,
-      puenktlich: null
+      puenktlich: null,
+      verspaetungStunden: 0,
+      verspaetungAbzug: 0,
+      entgeltGezahlt: null
     };
 
     auftraege.push(auftrag);
@@ -465,17 +468,75 @@ const Auftraege = (function () {
     benachrichtigen();
   }
 
+  function bewerten(auftrag, flotte) {
+    const g = Auftraege.gut(auftrag);
+    const passend = flotte.filter(
+      (f) => Ladung.kannLaden(f, g) && Ladung.maxMengeTonnen(f, g) >= auftrag.tonnen
+    );
+
+    let bestes = null;
+    let anfahrt = null;
+    passend.forEach((f) => {
+      const r = f.standort === auftrag.vonName
+        ? { km: 0 }
+        : Route.berechne(f.standort, auftrag.vonName);
+      if (!r) return;
+      if (!anfahrt || r.km < anfahrt.km) { anfahrt = r; bestes = f; }
+    });
+
+    if (!bestes) {
+      return {
+        auftrag, gut: g, fahrzeug: null, anfahrtKm: null,
+        db: null, jeTag: null, stunden: null,
+        grund: passend.length === 0 ? "kein passendes Fahrzeug" : "keine Strecke"
+      };
+    }
+
+    const aufbau = String(bestes.aufbautyp || "standard").toLowerCase();
+    const gesamtKm = anfahrt.km + auftrag.km;
+    const stunden = Auftraege.dauerStunden(gesamtKm)
+      + Kostensaetze.standzeit("laden", aufbau)
+      + Kostensaetze.standzeit("abladen", aufbau);
+
+    // Seit 0.15.40 über Kalkulation. Vorher stand hier eine eigene
+    // Kopie von "Entgelt minus Sprit" - ohne den Verschleiß, den das
+    // Abrechnen bucht. Die Liste sortierte also nach einer Zahl, die
+    // es nachher nicht gab.
+    const e = Kalkulation.tour({
+      fahrzeug: bestes, erloes: auftrag.entgelt, km: gesamtKm,
+      tonnen: auftrag.tonnen, stunden });
+
+    return {
+      auftrag, gut: g, fahrzeug: bestes, anfahrtKm: anfahrt.km,
+      sprit: e.sprit, db: e.deckungsbeitrag, stunden,
+      jeTag: e.jeTag,
+      grund: ""
+    };
+  }
+
   function zustellen(auftrag) {
     const jetzt = Spielzeit.heute();
     auftrag.status = STATUS.zugestellt;
     auftrag.zugestelltAm = jetzt.toISOString();
     auftrag.puenktlich = jetzt <= new Date(auftrag.lieferFrist);
 
+    // Was die Verspätung kostet, wird EINMAL hier bestimmt und dann
+    // überall dort gelesen - Buchung, Ankunftsmeldung, Historie.
+    // Dieselbe Staffel hat dem Spieler vor dem Losschicken gesagt,
+    // was es kosten würde; berechnet wird sie an beiden Stellen von
+    // Kalkulation.verspaetung().
+    const v = Kalkulation.verspaetung(auftrag.entgelt, auftrag.lieferFrist, jetzt);
+    auftrag.verspaetungStunden = v.stunden;
+    auftrag.verspaetungAbzug = v.abzug;
+    auftrag.entgeltGezahlt = v.entgelt;
+
     const kunde = Kunden.alle().find((k) => k.id === auftrag.kundeId);
     if (kunde) {
       Kunden.auftragErledigt(kunde, {
         puenktlich: auftrag.puenktlich,
-        entgelt: auftrag.entgelt
+        // Der Umsatz des Kunden ist, was er gezahlt hat, nicht was
+        // auf dem Frachtbrief stand.
+        entgelt: auftrag.entgeltGezahlt
       });
     }
     benachrichtigen();
@@ -646,6 +707,7 @@ const Auftraege = (function () {
     nachNummer,
     aufnehmen,
     gut,
+    bewerten,
     disponieren,
     beginnen,
     zustellen,

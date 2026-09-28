@@ -17,6 +17,10 @@ Prüfregeln und einer Annahmeliste von 32 Testfällen - jeweils samt
 einem Abschnitt, der sie auf den aktuellen Stand von SpediPro anwendet,
 einschließlich der Stellen, an denen wir gerade dagegen verstoßen.
 
+Was gerade offen ist, steht in `docs/offen.md` - eine gepflegte
+Arbeitsliste mit Fundstelle je Punkt, damit niemand den Quelltext
+zweimal danach durchsuchen muss.
+
 Der kürzeste Befund aus dem dritten: **Der 98er-Look ist nicht das
 Problem, die 98er-Maße sind es.** Der Textkontrast lag schon immer bei
 11,54:1 (gefordert: 4,5:1), aber 100 % der Textstellen lagen unter der
@@ -554,7 +558,209 @@ erfunden, und sie verengt das Ziel auf eine Punktzahl. Ein Spediteur
 von 1994 kannte die Bücher seiner Konkurrenten ohnehin nicht - er
 merkte, dass er Aufträge verlor.
 
-## Aktueller Stand (v0.15.43)
+## Aktueller Stand (v0.15.44)
+
+**Der Wagen fuhr heimlich nach Hause.** Gemeldet als: „Mein Auto stand
+in Köln, nach dem Anblick der Finanzen stand es wieder in München."
+
+### Was passiert ist
+
+In `speicher.js` lief bei **jedem** Laden eine Funktion namens
+`startflotteRetten()`:
+
+```js
+if (!Betrieb.hatDepot()) return;
+if (Fahrt.anzahl() > 0) return;
+if (flotte.some((f) => f.standort === Betrieb.depotName())) return;
+FuhrparkApp.zumDepotVersetzen(Betrieb.depotName());
+```
+
+Ihre Annahme: *Depot vorhanden, keiner steht drin, keiner fährt → der
+Spielstand ist kaputt.* Bei einem Ein-Wagen-Betrieb ist das aber der
+**Normalzustand nach jeder Tour**. Jeder Seitenaufruf stellte den Wagen
+kostenlos ins Depot - ohne Kilometer, ohne Sprit, ohne Zeit. Ein Wagen
+in Palermo war nach einem Neuladen gratis zu Hause.
+
+Drei Dinge machen den Fall lehrreich:
+
+1. **Die Reparatur hat ihren eigenen Fall nie erreicht.** Sie war für
+   Spielstände bis 0.15.16 gedacht. Seit 0.15.26 steht der Spielstand
+   auf Fassung 3, und `laden()` weist eine fremde Fassung ab, *bevor*
+   die Reparatur drankommt. Getroffen hat sie also ausschließlich
+   gesunde Spielstände.
+2. **Ihr Anlass war ohnehin erledigt.** `Betrieb.depotSetzen()` stellt
+   die Startflotte bei der Gründung selbst ins Depot.
+3. **Sie fiel erst durch eine Verbesserung auf.** Bis 0.15.42 bekam ein
+   Wagen außerhalb des Depots gar keine Aufträge - er stand fest, man
+   lud neu, und dass er dabei heimfuhr, war eine Erlösung statt ein
+   Fehler. Seit der Auftragsversorgung je Standort ist Weiterfahren ab
+   dem Zielort der gewollte Normalfall. Der alte Notbehelf sägte
+   seither an genau dem.
+
+### Die Reparatur der Reparatur
+
+`startflotteRetten()` ist ersatzlos gestrichen. An ihrer Stelle steht
+ein Kommentar, der erklärt, warum dort nie wieder so etwas stehen darf,
+und ein **Wächter**:
+
+```js
+standorteVergleichen(stand);   // vor der Nachholsimulation
+return nachholen(stand);
+```
+
+Er vergleicht jeden Fahrzeugstandort mit dem, der im Spielstand steht.
+Weicht einer ab, meldet er das laut in der Konsole **und** im
+Abwesenheitsprotokoll. Er repariert nichts - ein stiller Wächter wäre
+derselbe Fehler noch einmal. Die Nachholsimulation läuft danach und
+darf Fahrzeuge natürlich bewegen: **sie fährt sie, sie versetzt sie
+nicht.**
+
+Der Merksatz, der jetzt im Quelltext steht:
+
+> Beim Laden wird ein Spielstand **wiederhergestellt**, nicht
+> korrigiert. Ein Fahrzeug bewegt sich nur über `Fahrt` - nie über eine
+> Aufräumfunktion.
+
+### Ein Test, der das alte Verhalten festhielt
+
+`browsertest-start.js` enthielt eine Prüfung mit der Überschrift
+„Kaputter Spielstand wird repariert", die genau diese Versetzung
+**verlangte**. Ein Test, der einen Fehler festnagelt, ist schlimmer als
+kein Test. Er prüft jetzt das Gegenteil - und zusätzlich das, was den
+Notbehelf entbehrlich macht: Ein Wagen in Frankfurt am Main bei Depot
+Hamburg bleibt stehen **und** findet dort Arbeit (gemessen: 3 ladbare
+von 13 Aufträgen an seinem Standort).
+
+Neu ist `browsertest-standort.js`: Standort über den Neulade-Zyklus an
+vier Städten einzeln, Depot-Fall als Gegenprobe, laufende Tour
+übersteht das Neuladen - und eine Probe auf den Wächter selbst, bei der
+absichtlich ein Fahrzeug während des Ladens versetzt wird. Ohne die
+letzte wäre der Wächter eine Behauptung.
+
+Alle 28 Browsertests laufen durch.
+
+## Ebenfalls in v0.15.44: Der Wagen fuhr heimlich nach Hause
+
+**Drei Schritte im Dispositionsmodul, in der Reihenfolge, in der sie am
+meisten bringen.** Jeder ist gegen `docs/spieldesign.md` und
+`docs/optik-und-bedienung.md` geprüft - nicht hinterher, sondern als
+Teil des Tests.
+
+### 1. Verspätung kostet etwas
+
+Der Befund war: Der ganze Zeitapparat - Ladefenster, Wartezeit,
+Ruhezeiten, Fristbalken - lief auf eine Folge zu, die es nicht gab.
+`erloes: auftrag.entgelt`, ungekürzt; „(verspätet)" war ein Wort ohne
+Betrag. Eine Wahl ohne Folgen ist keine Wahl (Regel 5).
+
+**Die Staffel: zehn Prozent je angefangene zwölf Stunden, gedeckelt bei
+der Hälfte.** Drei Bedingungen haben sie bestimmt:
+
+- **In einem Satz merkbar.** Wer eine Regel nicht im Kopf behalten
+  kann, kann sie nicht einplanen.
+- **Gestaffelt statt Fallbeil.** Zwei Stunden zu spät ist nicht
+  dasselbe wie zwei Tage - sonst wäre nach der ersten Minute alles
+  egal, und genau daraus entsteht die dominante Strategie „dann eben
+  gar nicht beeilen".
+- **Mit Deckel.** Ohne ihn könnte eine einzige verpatzte Tour im
+  Einstieg den Betrieb umbringen (Regel 27). Der Kunde zahlt immer noch
+  die Hälfte - die Ware ist ja da. Geprüft: Fünf komplett verpatzte
+  Touren hintereinander bringen unterm Strich noch Geld.
+
+**Die Folge steht vor der Entscheidung** (Regel 7): Der Abzug geht in
+die Zahlen ein, mit denen der Spieler die Wagen **vergleicht**, nicht
+in eine Warnung daneben. In der Fahrzeugzeile steht jetzt
+`Erlös 2.169 DM − 434 DM zu spät · Sprit 179 DM · Deckungsbeitrag …` -
+der volle Preis und der Abzug getrennt, damit die Posten aufgehen.
+Darunter in der Sprache des Fahrers: *„23 Stunden zu spät - 20 %
+Abzug. 434 DM weg."* Dieselbe Rechnung
+(`Kalkulation.verspaetung()`) beantwortet beide Fragen - „was wird es
+kosten" und „was hat es gekostet". Zwei getrennte Rechnungen wären zwei
+Gelegenheiten, auseinanderzulaufen.
+
+**In den Büchern getrennt:** Die volle Fracht auf 8400, der Abzug auf
+dem neuen Konto 8700 Erlösschmälerungen. Wer im Monatsbericht nur eine
+kleinere Frachterlös-Zeile sähe, wüsste nie, woran es lag (Regel 23).
+
+### 2. Die Frachtauswahl lässt sich ordnen
+
+Dort stand `frachten.slice(0, 15)` auf einer **unsortierten** Liste.
+An der Stelle, an der der Spieler seine eigentliche Entscheidung
+trifft, sah er die Erzeugungsreihenfolge - und der beste Auftrag einer
+Stadt konnte unsichtbar sein, obwohl er offen war. Das
+Auftragsprogramm nebenan hatte fünf Sortierungen.
+
+Jetzt: vier Sortierungen mit **denselben Namen** wie dort (zwei Namen
+für dieselbe Sache sind zwei Sachen), ein Filter „Nur was ich laden
+kann" - und vor allem: **sortiert wird vor dem Kappen**. Was die Liste
+nicht zeigt, sagt sie: *„4 weitere stehen weiter unten in der
+Ordnung."* Eine stillschweigend gekappte Liste ist eine Liste, die
+lügt.
+
+`bewerten()` ist dafür vom Auftragsprogramm in den Kern gezogen. Eine
+zweite Kopie wäre genau der Fehler gewesen, den der Kommentar in der
+Funktion selbst beschreibt: eine Liste, die nach einer Zahl sortiert,
+die es nachher nicht gibt.
+
+### 3. Unterwegs zuladen
+
+Mit dem Start fiel bisher die ganze Planung weg, und es blieb ein
+einziger Knopf: abbrechen. Genau dann beginnt aber das, was Disposition
+ausmacht.
+
+`Fahrt.zwischenhalte()` nennt die Städte, durch die der Wagen auf
+seiner Reststrecke **fährt, ohne dort zu halten** - eine Tour Hamburg →
+München hat zwei Stopps und kommt an einem Dutzend Städten vorbei. Nur
+an Stopps zuladen zu können hieße, die Sache gäbe es praktisch nicht.
+`Fahrt.zuladen()` teilt dafür die Etappe: aus Hamburg → München wird
+Hamburg → Leipzig → München, die Gesamtstrecke bleibt gleich.
+
+Drei Bedingungen halten das Modell sicher: nur Stopps **vor** dem
+Wagen; das Ziel liegt hinter dem Ladeort oder hängt sich hinten an
+(nie ändert sich die Etappe, auf der er gerade fährt); und die Sendung
+muss auf **jeder** betroffenen Etappe neben das passen, was dort schon
+an Bord ist - eine Prüfung nur am Ladeort wäre zu gutmütig.
+
+In der Liste steht, was es kostet: *„Leipzig → München · 836 DM · ohne
+Umweg"*. Ohne diese Angabe wäre jede Zeile gleich gut und die Wahl
+keine.
+
+### Zwei Löcher, die dabei aufgefallen sind
+
+**Formularelemente erbten die Schriftgröße nicht.** Der Browser gibt
+`select`, `input` und `button` seine eigene Schrift, meist 13 px. Jedes
+Auswahlfeld ohne eigene Regel lag damit unter der Mindestgröße aus
+Regel 51 - unsichtbar im Stylesheet, sichtbar erst beim Messen.
+Behoben in `win98.css` an der Wurzel, nicht beim neuen Feld.
+
+**Ein Stoppeintrag ohne Tonnage macht aus jeder Rechnung ein NaN.** Die
+Abrechnung teilt Sprit und Kilometer nach Tonnage auf. Der erste
+Entwurf von `Fahrt.zuladen()` schrieb nur die Auftragsnummer in den
+Stopp; der Fehler zeigte sich erst Tage später bei der Ankunft, als
+`4500 NaN` in der Buchhaltung stand. Gefunden hat ihn der Test, der die
+geteilte Tour wirklich zu Ende fährt - nicht der, der nur die Teilung
+prüft. `zuladen()` lehnt eine Sendung ohne Gewicht jetzt selbst ab.
+
+### Geprüft
+
+Drei neue Tests, jeder mit den Designregeln als eigenen Prüfpunkten:
+`browsertest-verspaetung.js` (Staffel, Deckel, keine Fachsprache,
+Buchung getrennt, kein Bankrott), `browsertest-frachtordnung.js`
+(Gleichstand mit dem Auftragsprogramm, sortiert vor dem Kappen,
+Trefferflächen), `browsertest-zuladen.js` (Teilung, Platzprüfung über
+alle Etappen, Spielstand, Durchlauf bis zur Abrechnung). Alle **31**
+Browsertests laufen durch.
+
+### Was beim Zuladen offen bleibt
+
+Das Gegenstück fehlt: eine Sendung unterwegs wieder **abgeben**,
+das Ziel ändern, Stopps umsortieren. Und: Zuladen greift nur, wenn an
+einer Durchfahrtstadt zufällig Fracht liegt. Das ist so gewollt - ein
+Fund unterwegs ist keine Selbstverständlichkeit -, heißt aber, dass
+sich die Funktion selten zeigt. Ob das die richtige Dosis ist, sagt
+kein Argument, sondern ein Playtest.
+
+## Vorheriger Stand (v0.15.43)
 
 **Umgebaut nach `docs/optik-und-bedienung.md`: die 98er-Optik
 skaliert, statt zu schrumpfen.**
@@ -2981,6 +3187,8 @@ spedipro/
     optik-und-bedienung.md        Optik und Bedienbarkeit: 74 Prüfregeln,
                                   32 Testfälle und der gemessene Stand des
                                   Nachbaus - vor Oberflächenarbeit lesen
+    offen.md                      Was noch fehlt, mit Fundstelle je Punkt -
+                                  die Arbeitsliste, nicht die Vision
   js/
     core/
       anzeige.js        Größe, Kontrast, Zeilendichte, Eingabeart -
