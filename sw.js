@@ -58,6 +58,20 @@ self.addEventListener("fetch", (event) => {
   if (anfrage.method !== "GET") return;
   const eigene = new URL(anfrage.url).origin === self.location.origin;
 
+  // Bilder ändern sich selten: erst Cache, sonst Netz
+  if (eigene && /\.(png|svg)$/.test(new URL(anfrage.url).pathname)) {
+    event.respondWith(
+      caches.match(anfrage).then((r) => r || fetch(anfrage).then((antwort) => {
+        if (antwort.ok) {
+          const kopie = antwort.clone();
+          caches.open(CACHE).then((cache) => cache.put(anfrage, kopie));
+        }
+        return antwort;
+      }))
+    );
+    return;
+  }
+
   event.respondWith(
     // (Seitenaufrufe lassen sich nicht mit neuen Optionen kopieren, daher über die URL)
     fetch(eigene ? anfrage.url : anfrage, eigene ? { cache: "no-cache" } : undefined)

@@ -17,8 +17,9 @@
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
   ];
-  const OVERPASS_ZEITLIMIT = 35000; // ms je Versuch
+  const OVERPASS_ZEITLIMIT = 20000; // ms insgesamt
   const OSRM = "https://router.project-osrm.org/route/v1/driving/";
+  const OSRM_NAECHSTE = "https://router.project-osrm.org/nearest/v1/driving/";
   const ORS = "https://api.openrouteservice.org/v2/directions/driving-hgv/geojson";
   const ORS_SCHLUESSEL = "spedipro-ors-schluessel";
   const LKW_FAKTOR_OSRM = 1.25; // Lkw sind langsamer als Pkw
@@ -61,49 +62,51 @@
     return "industrie";
   }
 
-  // Fragt die Overpass-Server der Reihe nach, bis einer gültige Daten liefert.
-  // Der zuletzt erfolgreiche Server wird beim nächsten Mal zuerst gefragt.
-  let besterServer = 0;
+  // Fragt alle Overpass-Server gleichzeitig; die erste gültige Antwort gewinnt.
   async function overpassFragen(abfrage) {
-    let letzterFehler = null;
-    for (let i = 0; i < OVERPASS.length; i++) {
-      const nr = (besterServer + i) % OVERPASS.length;
-      const abbruch = new AbortController();
-      const uhr = setTimeout(() => abbruch.abort(), OVERPASS_ZEITLIMIT);
+    const abbruch = new AbortController();
+    const uhr = setTimeout(() => abbruch.abort(), OVERPASS_ZEITLIMIT);
+    const versuche = OVERPASS.map(async (url) => {
       try {
-        const antwort = await fetch(OVERPASS[nr], {
+        const antwort = await fetch(url, {
           method: "POST",
           body: "data=" + encodeURIComponent(abfrage),
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
           signal: abbruch.signal,
         });
         if (!antwort.ok) throw new Error("Server antwortet mit " + antwort.status);
-        const daten = await antwort.json();
+        const daten = JSON.parse(await antwort.text());
         if (!Array.isArray(daten.elements)) throw new Error("ungültige Antwort");
-        if (daten.remark && /error/i.test(daten.remark) && !daten.elements.length) throw new Error(daten.remark);
-        besterServer = nr;
+        if (daten.remark && /error|timed out/i.test(daten.remark) && !daten.elements.length) throw new Error(daten.remark);
         return daten;
       } catch (e) {
-        letzterFehler = e.name === "AbortError" ? new Error("Zeitüberschreitung") : e;
-        console.warn("Overpass-Server", OVERPASS[nr], "fehlgeschlagen:", letzterFehler.message);
-      } finally {
-        clearTimeout(uhr);
+        const fehler = e.name === "AbortError" ? new Error("Zeitüberschreitung") : e;
+        console.warn("Overpass-Server", url, "fehlgeschlagen:", fehler.message);
+        throw fehler;
       }
+    });
+    try {
+      const daten = await Promise.any(versuche);
+      abbruch.abort(); // langsamere Server nicht weiter belasten
+      return daten;
+    } catch (e) {
+      throw new Error("Kartendaten-Server nicht erreichbar");
+    } finally {
+      clearTimeout(uhr);
     }
-    throw new Error("Kein Kartenserver erreichbar (" + (letzterFehler ? letzterFehler.message : "?") + ")");
   }
 
   async function firmenLaden(lat, lon, radius) {
-    const um = `(around:${radius},${lat},${lon})`;
-    const abfrage = `[out:json][timeout:25];
+    const dLat = radius / 111320;
+    const dLon = radius / (111320 * Math.max(0.2, Math.cos(lat * Math.PI / 180)));
+    const bbox = [lat - dLat, lon - dLon, lat + dLat, lon + dLon].map((z) => z.toFixed(4)).join(",");
+    const abfrage = `[out:json][timeout:18][bbox:${bbox}];
 (
-  nwr["building"~"^(warehouse|industrial|factory)$"]["name"]${um};
-  nwr["landuse"="industrial"]["name"]${um};
-  nwr["man_made"="works"]["name"]${um};
-  nwr["industrial"]["name"]${um};
-  nwr["shop"~"^(supermarket|wholesale|doityourself|hardware|trade)$"]["name"]${um};
+  nw["building"~"^(warehouse|industrial|factory)$"]["name"];
+  way["landuse"="industrial"]["name"];
+  nw["shop"~"^(supermarket|wholesale|doityourself|hardware)$"]["name"];
 );
-out center tags 400;`;
+out center tags 300;`;
 
     const daten = await overpassFragen(abfrage);
 
@@ -129,24 +132,59 @@ out center tags 400;`;
     return firmen;
   }
 
-  // Sucht in wachsendem Umkreis, bis genug Firmen gefunden sind
+  // Echte Firmen aus OpenStreetMap; sind die Server gestört oder gibt es kaum
+  // Firmen, werden Auftraggeber an echten Straßenpunkten erfunden.
   async function firmenSuchen(lat, lon) {
     let firmen = [];
-    let fehler = null;
-    for (const radius of [25000, 60000, 120000]) {
-      try {
-        const neu = await firmenLaden(lat, lon, radius);
-        if (neu.length > firmen.length) firmen = neu;
-      } catch (e) {
-        fehler = e;
-        if (firmen.length) break; // was wir haben, reicht zur Not
-      }
-      if (firmen.length >= 12) break;
+    try {
+      firmen = await firmenLaden(lat, lon, 30000);
+    } catch (e) {
+      console.warn("Firmensuche über OpenStreetMap fehlgeschlagen:", e.message);
     }
-    if (!firmen.length && fehler) throw fehler;
-    // nicht zu viele: zufällig 80 auswählen
     firmen.sort(() => Math.random() - 0.5);
-    return firmen.slice(0, 80);
+    firmen = firmen.slice(0, 80);
+
+    let erfunden = 0;
+    if (firmen.length < 12) {
+      const neu = await firmenErfinden(lat, lon, 16 - firmen.length);
+      erfunden = neu.length;
+      firmen = firmen.concat(neu);
+    }
+    return { firmen, erfunden };
+  }
+
+  // Zufällige Punkte um den Firmensitz, über OSRM auf die nächste Straße gesetzt
+  async function firmenErfinden(lat, lon, anzahl) {
+    const firmen = [];
+    const arten = ["lager", "industrie", "handel"];
+    const versuche = [];
+    for (let i = 0; i < anzahl + 6; i++) {
+      const winkel = Math.random() * 2 * Math.PI;
+      const abstand = 3000 + Math.random() * 27000;
+      const pLat = lat + (abstand * Math.cos(winkel)) / 111320;
+      const pLon = lon + (abstand * Math.sin(winkel)) / (111320 * Math.max(0.2, Math.cos(lat * Math.PI / 180)));
+      versuche.push([pLat, pLon]);
+    }
+    // in kleinen Gruppen, um den freien Server zu schonen
+    for (let i = 0; i < versuche.length && firmen.length < anzahl; i += 4) {
+      const gruppe = versuche.slice(i, i + 4).map(async ([pLat, pLon]) => {
+        try {
+          const a = await fetch(`${OSRM_NAECHSTE}${pLon.toFixed(5)},${pLat.toFixed(5)}?number=1`);
+          const d = await a.json();
+          const w = d.waypoints && d.waypoints[0];
+          if (!w || w.distance > 3000) return null; // mitten im Wasser o. Ä.
+          return { lat: w.location[1], lon: w.location[0], strasse: w.name || "" };
+        } catch (e) { return null; }
+      });
+      for (const p of await Promise.all(gruppe)) {
+        if (!p || firmen.length >= anzahl) continue;
+        const kennung = "erfunden/" + p.lat.toFixed(5) + "," + p.lon.toFixed(5);
+        const art = arten[firmen.length % 3];
+        firmen.push({ id: kennung, name: fantasiename(kennung, art), art, ort: p.strasse, lat: p.lat, lon: p.lon });
+      }
+    }
+    if (!firmen.length) throw new Error("Keine Kartendaten erreichbar – Internetverbindung prüfen");
+    return firmen;
   }
 
   // ---------- Routen ----------

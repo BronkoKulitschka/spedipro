@@ -191,13 +191,16 @@
     zeigeMeldung("Suche Firmen in der Umgebung…");
     listeZeichnen();
     try {
-      const firmen = await SpediPro.welt.firmenSuchen(lat, lon);
+      const { firmen, erfunden } = await SpediPro.welt.firmenSuchen(lat, lon);
       if (firmen.length < 2) {
         zeigeMeldung("Hier gibt es kaum Firmen. Neues Spiel und einen anderen Ort wählen?");
         return;
       }
       spiel().firmenSetzen(firmen);
-      spiel().meldung(`${firmen.length} Firmen in der Umgebung gefunden – die ersten Aufträge sind da.`);
+      const echt = firmen.length - erfunden;
+      spiel().meldung(erfunden
+        ? `${firmen.length} Auftraggeber (${echt} aus Kartendaten, ${erfunden} erfunden) – die ersten Aufträge sind da.`
+        : `${firmen.length} Firmen in der Umgebung gefunden – die ersten Aufträge sind da.`);
       if (karte) {
         karte.fitBounds([[lat, lon], ...firmen.map((f) => [f.lat, f.lon])], { padding: [20, 20], maxZoom: 12 });
       }
