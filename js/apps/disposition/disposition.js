@@ -340,7 +340,11 @@
         else html = '<li class="liste-leer">Gerade keine offenen Aufträge – neue kommen laufend herein.</li>';
       }
     }
-    elemente.liste.innerHTML = html;
+    // nur neu aufbauen, wenn sich etwas geändert hat – sonst gehen Klicks verloren
+    if (html !== elemente.liste.dataset.stand) {
+      elemente.liste.innerHTML = html;
+      elemente.liste.dataset.stand = html;
+    }
   }
 
   function aktionZeichnen() {
