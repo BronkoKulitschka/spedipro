@@ -1,13 +1,15 @@
 // SpediPro – Service Worker
-// Bei jeder Änderung an den Dateien unten die Versionsnummer erhöhen,
-// damit installierte Apps die neue Fassung laden.
-const CACHE = "spedipro-v2";
+// Die Versionsnummer kommt aus js/version.js. Ändert sie sich, erkennt der
+// Browser einen neuen Service Worker, lädt alles neu und räumt alte Caches weg.
+importScripts("js/version.js");
+const CACHE = "spedipro-" + self.SPEDIPRO_VERSION;
 
 const DATEIEN = [
   "./",
   "index.html",
   "manifest.webmanifest",
   "css/win98.css",
+  "js/version.js",
   "js/main.js",
   "icons/start.svg",
   "icons/icon-192.png",
@@ -18,7 +20,9 @@ const DATEIEN = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(DATEIEN)).then(() => self.skipWaiting())
+    caches.open(CACHE)
+      .then((cache) => cache.addAll(DATEIEN.map((d) => new Request(d, { cache: "reload" }))))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -30,18 +34,22 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Erst Netz, bei Offline aus dem Cache – so sind Updates sofort sichtbar.
+// Erst Netz (am Browser-Cache vorbei geprüft), bei Offline aus dem Cache.
 self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") return;
+  const anfrage = event.request;
+  if (anfrage.method !== "GET") return;
+  const eigene = new URL(anfrage.url).origin === self.location.origin;
+
   event.respondWith(
-    fetch(event.request)
+    // (Seitenaufrufe lassen sich nicht mit neuen Optionen kopieren, daher über die URL)
+    fetch(eigene ? anfrage.url : anfrage, eigene ? { cache: "no-cache" } : undefined)
       .then((antwort) => {
-        if (antwort.ok && new URL(event.request.url).origin === self.location.origin) {
+        if (antwort.ok && eigene) {
           const kopie = antwort.clone();
-          caches.open(CACHE).then((cache) => cache.put(event.request, kopie));
+          caches.open(CACHE).then((cache) => cache.put(anfrage, kopie));
         }
         return antwort;
       })
-      .catch(() => caches.match(event.request).then((r) => r || caches.match("index.html")))
+      .catch(() => caches.match(anfrage).then((r) => r || caches.match("index.html")))
   );
 });

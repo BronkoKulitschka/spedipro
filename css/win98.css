@@ -60,6 +60,18 @@ html, body {
   padding-top: env(safe-area-inset-top);
 }
 
+/* Versionsnummer als Wasserzeichen unten rechts */
+.versionsanzeige {
+  position: absolute;
+  right: calc(8px + var(--rand-rechts));
+  bottom: 6px;
+  color: var(--hell);
+  font-size: 12px;
+  text-align: right;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
 /* ---------- 3D-Rahmen ---------- */
 
 .erhaben {

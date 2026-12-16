@@ -21,9 +21,10 @@ Dann `http://localhost:8000` im Browser öffnen.
 |-------------------------|------------------------------------------|
 | `index.html`            | Desktop-Oberfläche                       |
 | `css/win98.css`         | Win9x-Optik                              |
+| `js/version.js`         | Versionsnummer – bei jeder Änderung erhöhen |
 | `js/main.js`            | Uhr, Startmenü, Service-Worker-Anmeldung |
 | `manifest.webmanifest`  | App-Angaben für die Installation         |
-| `sw.js`                 | Offline-Cache (Version bei Änderungen erhöhen) |
+| `sw.js`                 | Offline-Cache, liest die Version aus `js/version.js` |
 | `icons/`                | App- und Start-Symbole                   |
 
 Der alte Stand (v0.15.44) liegt im Branch `archiv-v0.15.44`.

@@ -3,6 +3,10 @@
 (function () {
   "use strict";
 
+  // ---------- Versionsanzeige ----------
+  document.getElementById("versionsanzeige").textContent =
+    "SpediPro  Version " + (self.SPEDIPRO_VERSION || "?");
+
   // ---------- Uhr in der Taskleiste ----------
   const uhr = document.getElementById("uhr");
 
@@ -44,10 +48,29 @@
 
   // ---------- Service Worker (Offline & Installation) ----------
   if ("serviceWorker" in navigator) {
+    // Hatte die Seite schon einen Service Worker, ist ein Wechsel ein Update:
+    // dann einmal neu laden, damit die neue Version sofort sichtbar ist.
+    let warSchonAktiv = !!navigator.serviceWorker.controller;
+    let neuGeladen = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (warSchonAktiv && !neuGeladen) {
+        neuGeladen = true;
+        location.reload();
+      }
+      warSchonAktiv = true;
+    });
+
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("sw.js").catch((err) => {
-        console.warn("Service Worker konnte nicht registriert werden:", err);
-      });
+      navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
+        .then((reg) => {
+          // beim Zurückkehren in die App nach Updates schauen
+          document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") reg.update();
+          });
+        })
+        .catch((err) => {
+          console.warn("Service Worker konnte nicht registriert werden:", err);
+        });
     });
   }
 })();
