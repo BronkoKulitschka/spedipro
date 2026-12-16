@@ -34,6 +34,11 @@
     if (e.key === "Escape") menueSetzen(false);
   });
 
+  // Verhindern, dass die Seite beim Wischen verrutscht oder neu lädt
+  document.addEventListener("touchmove", (e) => {
+    if (!e.target.closest(".scrollbar")) e.preventDefault();
+  }, { passive: false });
+
   // Kontextmenü des Browsers auf dem Desktop unterdrücken
   document.addEventListener("contextmenu", (e) => e.preventDefault());
 

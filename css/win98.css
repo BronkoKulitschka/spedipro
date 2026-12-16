@@ -11,13 +11,33 @@
   --titel-blau2: #1084d0;
   --taskleiste-hoehe: 30px;
   --schrift: "Tahoma", "MS Sans Serif", "Segoe UI", Arial, sans-serif;
+
+  /* Abstand zu Displayrand, Kamera-Aussparung und Home-Leiste */
+  --ecke-unten: 0px;
+  --ecke-seite: 0px;
+  --rand-unten: max(env(safe-area-inset-bottom, 0px), var(--ecke-unten));
+  --rand-links: max(env(safe-area-inset-left, 0px), var(--ecke-seite));
+  --rand-rechts: max(env(safe-area-inset-right, 0px), var(--ecke-seite));
+}
+
+/* Im Vollbild reicht die App bis in die abgerundeten Displayecken.
+   Android meldet diese Ecken nicht, also halten wir selbst Abstand. */
+@media (display-mode: fullscreen) {
+  :root {
+    --ecke-unten: 14px;
+    --ecke-seite: 14px;
+  }
 }
 
 * { box-sizing: border-box; }
 
 html, body {
   margin: 0;
+  position: fixed;
+  inset: 0;
+  width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background: var(--desktop);
   font-family: var(--schrift);
@@ -36,7 +56,7 @@ html, body {
 #desktop {
   position: fixed;
   inset: 0;
-  bottom: calc(var(--taskleiste-hoehe) + env(safe-area-inset-bottom));
+  bottom: calc(var(--taskleiste-hoehe) + var(--rand-unten));
   padding-top: env(safe-area-inset-top);
 }
 
@@ -66,10 +86,10 @@ html, body {
   left: 0;
   right: 0;
   bottom: 0;
-  height: calc(var(--taskleiste-hoehe) + env(safe-area-inset-bottom));
-  padding: 3px 2px calc(2px + env(safe-area-inset-bottom));
-  padding-left: calc(2px + env(safe-area-inset-left));
-  padding-right: calc(2px + env(safe-area-inset-right));
+  height: calc(var(--taskleiste-hoehe) + var(--rand-unten));
+  padding: 3px 2px calc(2px + var(--rand-unten));
+  padding-left: calc(2px + var(--rand-links));
+  padding-right: calc(2px + var(--rand-rechts));
   display: flex;
   align-items: stretch;
   gap: 4px;
@@ -123,8 +143,8 @@ html, body {
 
 .startmenu {
   position: fixed;
-  left: calc(2px + env(safe-area-inset-left));
-  bottom: calc(var(--taskleiste-hoehe) + env(safe-area-inset-bottom) - 2px);
+  left: calc(2px + var(--rand-links));
+  bottom: calc(var(--taskleiste-hoehe) + var(--rand-unten) - 2px);
   min-width: 200px;
   display: flex;
   padding: 3px;

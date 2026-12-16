@@ -1,7 +1,7 @@
 // SpediPro – Service Worker
 // Bei jeder Änderung an den Dateien unten die Versionsnummer erhöhen,
 // damit installierte Apps die neue Fassung laden.
-const CACHE = "spedipro-v1";
+const CACHE = "spedipro-v2";
 
 const DATEIEN = [
   "./",
