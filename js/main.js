@@ -3,6 +3,9 @@
 (function () {
   "use strict";
 
+  // ---------- Desktop-Symbole aus den angemeldeten Anwendungen ----------
+  SpediPro.desktop.aufbauen();
+
   // ---------- Versionsanzeige ----------
   document.getElementById("versionsanzeige").textContent =
     "SpediPro  Version " + (self.SPEDIPRO_VERSION || "?");
@@ -34,6 +37,7 @@
 
   startmenu.addEventListener("click", (e) => e.stopPropagation());
   document.addEventListener("click", () => menueSetzen(false));
+  document.addEventListener("startmenue-schliessen", () => menueSetzen(false));
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") menueSetzen(false);
   });

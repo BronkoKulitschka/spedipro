@@ -202,9 +202,14 @@ html, body {
 }
 
 .startmenu-eintrag {
-  padding: 10px 20px 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 20px 6px 8px;
   cursor: pointer;
 }
+
+.startmenu-eintrag img { image-rendering: pixelated; }
 
 .startmenu-eintrag:not(.deaktiviert):hover {
   background: var(--titel-blau);
@@ -216,3 +221,248 @@ html, body {
   text-shadow: 1px 1px var(--hell);
   cursor: default;
 }
+
+/* ---------- Desktop-Symbole ---------- */
+
+.desktop-symbole {
+  position: absolute;
+  inset: 0;
+  padding: 8px 4px 28px calc(4px + var(--rand-links));
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(auto-fill, 80px);
+  grid-auto-columns: 78px;
+  align-content: start;
+  gap: 4px 2px;
+}
+
+.desktop-symbol {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  background: none;
+  border: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--hell);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.desktop-symbol img { image-rendering: pixelated; }
+
+.desktop-symbol span {
+  padding: 1px 2px;
+  line-height: 1.2;
+  text-align: center;
+  word-break: break-word;
+}
+
+.desktop-symbol:focus { outline: none; }
+
+.desktop-symbol.markiert img { filter: brightness(0.55) sepia(1) hue-rotate(190deg) saturate(4); }
+
+.desktop-symbol.markiert span {
+  background: var(--titel-blau);
+  outline: 1px dotted var(--hell);
+}
+
+/* ---------- Fenster ---------- */
+
+.fenster {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  padding: 3px;
+  min-width: 160px;
+  min-height: 80px;
+  box-shadow:
+    inset -1px -1px var(--dunkel),
+    inset 1px 1px var(--halbhell),
+    inset -2px -2px var(--schatten),
+    inset 2px 2px var(--hell);
+}
+
+.fenster[hidden] { display: none; }
+
+.fenster.maximiert {
+  left: 0 !important;
+  top: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  padding-top: calc(3px + env(safe-area-inset-top, 0px));
+  padding-left: calc(3px + var(--rand-links));
+  padding-right: calc(3px + var(--rand-rechts));
+}
+
+.titelleiste {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 2px 0 3px;
+  background: linear-gradient(to right, var(--schatten), #b5b5b5);
+  color: var(--flaeche);
+  font-weight: bold;
+  flex-shrink: 0;
+  touch-action: none;
+}
+
+.fenster.aktiv .titelleiste {
+  background: linear-gradient(to right, var(--titel-blau), var(--titel-blau2));
+  color: var(--hell);
+}
+
+.titel-symbol { image-rendering: pixelated; flex-shrink: 0; }
+
+.titel-text {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.titelknoepfe { display: flex; }
+
+.titelknopf {
+  width: 18px;
+  height: 16px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 0;
+  background: var(--flaeche);
+  box-shadow:
+    inset -1px -1px var(--dunkel),
+    inset 1px 1px var(--hell),
+    inset -2px -2px var(--schatten),
+    inset 2px 2px var(--halbhell);
+  cursor: pointer;
+}
+
+.titelknopf svg { fill: var(--dunkel); }
+.titelknopf-zu { margin-left: 2px; }
+
+.titelknopf:active {
+  box-shadow:
+    inset -1px -1px var(--hell),
+    inset 1px 1px var(--dunkel),
+    inset -2px -2px var(--halbhell),
+    inset 2px 2px var(--schatten);
+}
+
+.titelknopf:active svg { transform: translate(1px, 1px); }
+
+/* Auf dem Handy etwas größere Knöpfe zum Antippen */
+@media (pointer: coarse) {
+  .titelleiste { height: 30px; }
+  .titelknopf { width: 26px; height: 22px; }
+}
+
+.fenster-inhalt {
+  flex: 1;
+  margin-top: 2px;
+  padding: 8px;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* ---------- Taskleisten-Knöpfe ---------- */
+
+.taskleiste-fenster {
+  display: flex;
+  gap: 3px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.taskknopf {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 160px;
+  flex: 0 1 160px;
+  padding: 0 6px;
+  font: 12px var(--schrift);
+  color: var(--dunkel);
+  text-align: left;
+  border: none;
+  border-radius: 0;
+  background: var(--flaeche);
+  box-shadow:
+    inset -1px -1px var(--dunkel),
+    inset 1px 1px var(--hell),
+    inset -2px -2px var(--schatten),
+    inset 2px 2px var(--halbhell);
+  cursor: pointer;
+}
+
+.taskknopf img { image-rendering: pixelated; flex-shrink: 0; }
+
+.taskknopf span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.taskknopf.aktiv {
+  font-weight: bold;
+  background-color: #e0e0e0;
+  background-image: repeating-conic-gradient(var(--flaeche) 0 25%, var(--hell) 0 50%);
+  background-size: 2px 2px;
+  box-shadow:
+    inset -1px -1px var(--hell),
+    inset 1px 1px var(--dunkel),
+    inset -2px -2px var(--halbhell),
+    inset 2px 2px var(--schatten);
+}
+
+/* ---------- Bedienelemente für Anwendungen ---------- */
+
+.knopfreihe {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.knopf {
+  min-width: 75px;
+  padding: 4px 12px;
+  font: inherit;
+  color: var(--dunkel);
+  border: none;
+  border-radius: 0;
+  background: var(--flaeche);
+  box-shadow:
+    inset -1px -1px var(--dunkel),
+    inset 1px 1px var(--hell),
+    inset -2px -2px var(--schatten),
+    inset 2px 2px var(--halbhell);
+  cursor: pointer;
+}
+
+.knopf:active {
+  box-shadow:
+    inset -1px -1px var(--hell),
+    inset 1px 1px var(--dunkel),
+    inset -2px -2px var(--halbhell),
+    inset 2px 2px var(--schatten);
+}
+
+/* ---------- Anwendung: Info ---------- */
+
+.info-app {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.info-app img { image-rendering: pixelated; }
+.info-app p { margin: 0 0 8px; }
