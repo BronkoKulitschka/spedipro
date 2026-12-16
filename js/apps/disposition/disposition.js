@@ -189,6 +189,7 @@
     if (firmenSucheLaeuft) return;
     firmenSucheLaeuft = true;
     zeigeMeldung("Suche Firmen in der Umgebung…");
+    listeZeichnen();
     try {
       const firmen = await SpediPro.welt.firmenSuchen(lat, lon);
       if (firmen.length < 2) {
@@ -203,9 +204,12 @@
       reiterWechseln("auftraege");
     } catch (e) {
       console.error(e);
-      zeigeMeldung("Firmensuche fehlgeschlagen (" + e.message + "). Disposition neu öffnen, um es erneut zu versuchen.");
+      zeigeMeldung("Firmensuche fehlgeschlagen: " + e.message);
+      firmenSucheLaeuft = false;
+      if (elemente) reiterWechseln("auftraege");
     } finally {
       firmenSucheLaeuft = false;
+      if (elemente) listeZeichnen();
     }
   }
 
@@ -326,7 +330,11 @@
           <small>${text(a.ware)}, ${a.gewicht} t · ca. ${a.km} km · ${spiel().geld(a.lohn)}</small></div></li>`;
       }
       if (!offen.length) {
-        html = `<li class="liste-leer">${s.hq ? "Gerade keine offenen Aufträge – neue kommen laufend herein." : "Zuerst den Firmensitz gründen."}</li>`;
+        if (!s.hq) html = '<li class="liste-leer">Zuerst den Firmensitz gründen.</li>';
+        else if (firmenSucheLaeuft) html = '<li class="liste-leer">Suche Firmen in der Umgebung…</li>';
+        else if (s.firmen.length < 2) html = `<li class="liste-leer">Noch keine Auftraggeber gefunden.
+          <div class="knopfreihe links"><button type="button" class="knopf" data-erneut>Erneut suchen</button></div></li>`;
+        else html = '<li class="liste-leer">Gerade keine offenen Aufträge – neue kommen laufend herein.</li>';
       }
     }
     elemente.liste.innerHTML = html;
@@ -365,6 +373,11 @@
   }
 
   function listeGeklickt(e) {
+    if (e.target.closest("[data-erneut]")) {
+      const hq = spiel().stand.hq;
+      if (hq) firmenHolen(hq.lat, hq.lon);
+      return;
+    }
     const zeile = e.target.closest(".liste-zeile");
     if (!zeile) return;
     if (zeile.dataset.fahrzeug) fahrzeugWaehlen(+zeile.dataset.fahrzeug, true);

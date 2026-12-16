@@ -11,7 +11,13 @@
 
   const SpediPro = (self.SpediPro = self.SpediPro || {});
 
-  const OVERPASS = "https://overpass-api.de/api/interpreter";
+  // Mehrere Overpass-Server: fällt einer aus, wird der nächste versucht
+  const OVERPASS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+  ];
+  const OVERPASS_ZEITLIMIT = 35000; // ms je Versuch
   const OSRM = "https://router.project-osrm.org/route/v1/driving/";
   const ORS = "https://api.openrouteservice.org/v2/directions/driving-hgv/geojson";
   const ORS_SCHLUESSEL = "spedipro-ors-schluessel";
@@ -55,6 +61,38 @@
     return "industrie";
   }
 
+  // Fragt die Overpass-Server der Reihe nach, bis einer gültige Daten liefert.
+  // Der zuletzt erfolgreiche Server wird beim nächsten Mal zuerst gefragt.
+  let besterServer = 0;
+  async function overpassFragen(abfrage) {
+    let letzterFehler = null;
+    for (let i = 0; i < OVERPASS.length; i++) {
+      const nr = (besterServer + i) % OVERPASS.length;
+      const abbruch = new AbortController();
+      const uhr = setTimeout(() => abbruch.abort(), OVERPASS_ZEITLIMIT);
+      try {
+        const antwort = await fetch(OVERPASS[nr], {
+          method: "POST",
+          body: "data=" + encodeURIComponent(abfrage),
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          signal: abbruch.signal,
+        });
+        if (!antwort.ok) throw new Error("Server antwortet mit " + antwort.status);
+        const daten = await antwort.json();
+        if (!Array.isArray(daten.elements)) throw new Error("ungültige Antwort");
+        if (daten.remark && /error/i.test(daten.remark) && !daten.elements.length) throw new Error(daten.remark);
+        besterServer = nr;
+        return daten;
+      } catch (e) {
+        letzterFehler = e.name === "AbortError" ? new Error("Zeitüberschreitung") : e;
+        console.warn("Overpass-Server", OVERPASS[nr], "fehlgeschlagen:", letzterFehler.message);
+      } finally {
+        clearTimeout(uhr);
+      }
+    }
+    throw new Error("Kein Kartenserver erreichbar (" + (letzterFehler ? letzterFehler.message : "?") + ")");
+  }
+
   async function firmenLaden(lat, lon, radius) {
     const um = `(around:${radius},${lat},${lon})`;
     const abfrage = `[out:json][timeout:25];
@@ -67,13 +105,7 @@
 );
 out center tags 400;`;
 
-    const antwort = await fetch(OVERPASS, {
-      method: "POST",
-      body: "data=" + encodeURIComponent(abfrage),
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    });
-    if (!antwort.ok) throw new Error("Overpass antwortet mit " + antwort.status);
-    const daten = await antwort.json();
+    const daten = await overpassFragen(abfrage);
 
     const firmen = [];
     const gesehen = new Set();
@@ -100,10 +132,18 @@ out center tags 400;`;
   // Sucht in wachsendem Umkreis, bis genug Firmen gefunden sind
   async function firmenSuchen(lat, lon) {
     let firmen = [];
+    let fehler = null;
     for (const radius of [25000, 60000, 120000]) {
-      firmen = await firmenLaden(lat, lon, radius);
+      try {
+        const neu = await firmenLaden(lat, lon, radius);
+        if (neu.length > firmen.length) firmen = neu;
+      } catch (e) {
+        fehler = e;
+        if (firmen.length) break; // was wir haben, reicht zur Not
+      }
       if (firmen.length >= 12) break;
     }
+    if (!firmen.length && fehler) throw fehler;
     // nicht zu viele: zufällig 80 auswählen
     firmen.sort(() => Math.random() - 0.5);
     return firmen.slice(0, 80);

@@ -47,9 +47,9 @@
 .dispo-hinweis {
   position: absolute;
   left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: min(320px, 90%);
+  top: 10px;
+  transform: translateX(-50%);
+  width: min(320px, 80%);
   padding: 12px 14px 10px;
   z-index: 1000;
   pointer-events: auto;
@@ -236,3 +236,5 @@
   .liste-zeile { padding: 7px 4px; }
   .knopf { padding: 7px 14px; }
 }
+
+.knopfreihe.links { justify-content: flex-start; margin-top: 8px; }
