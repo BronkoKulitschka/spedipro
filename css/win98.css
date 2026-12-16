@@ -1,0 +1,186 @@
+/* SpediPro – Grundstil im Look von Windows 9x */
+
+:root {
+  --desktop: #008080;
+  --flaeche: #c0c0c0;
+  --hell: #ffffff;
+  --halbhell: #dfdfdf;
+  --schatten: #808080;
+  --dunkel: #000000;
+  --titel-blau: #000080;
+  --titel-blau2: #1084d0;
+  --taskleiste-hoehe: 30px;
+  --schrift: "Tahoma", "MS Sans Serif", "Segoe UI", Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--desktop);
+  font-family: var(--schrift);
+  font-size: 13px;
+  color: var(--dunkel);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  overscroll-behavior: none;
+}
+
+/* ---------- Desktop ---------- */
+
+#desktop {
+  position: fixed;
+  inset: 0;
+  bottom: calc(var(--taskleiste-hoehe) + env(safe-area-inset-bottom));
+  padding-top: env(safe-area-inset-top);
+}
+
+/* ---------- 3D-Rahmen ---------- */
+
+.erhaben {
+  background: var(--flaeche);
+  box-shadow:
+    inset -1px -1px var(--dunkel),
+    inset 1px 1px var(--hell),
+    inset -2px -2px var(--schatten),
+    inset 2px 2px var(--halbhell);
+}
+
+.vertieft {
+  box-shadow:
+    inset -1px -1px var(--hell),
+    inset 1px 1px var(--schatten),
+    inset -2px -2px var(--halbhell),
+    inset 2px 2px var(--dunkel);
+}
+
+/* ---------- Taskleiste ---------- */
+
+.taskleiste {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--taskleiste-hoehe) + env(safe-area-inset-bottom));
+  padding: 3px 2px calc(2px + env(safe-area-inset-bottom));
+  padding-left: calc(2px + env(safe-area-inset-left));
+  padding-right: calc(2px + env(safe-area-inset-right));
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  background: var(--flaeche);
+  box-shadow: inset 0 1px var(--halbhell), inset 0 2px var(--hell);
+  z-index: 1000;
+}
+
+.startknopf {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px 0 4px;
+  font: bold 13px var(--schrift);
+  color: var(--dunkel);
+  border: none;
+  border-radius: 0;
+  background: var(--flaeche);
+  box-shadow:
+    inset -1px -1px var(--dunkel),
+    inset 1px 1px var(--hell),
+    inset -2px -2px var(--schatten),
+    inset 2px 2px var(--halbhell);
+  cursor: pointer;
+}
+
+.startknopf img { image-rendering: pixelated; }
+
+.startknopf[aria-expanded="true"] {
+  box-shadow:
+    inset -1px -1px var(--hell),
+    inset 1px 1px var(--dunkel),
+    inset -2px -2px var(--halbhell),
+    inset 2px 2px var(--schatten);
+  padding: 1px 5px 0 5px;
+}
+
+.startknopf:focus-visible span { outline: 1px dotted var(--dunkel); }
+
+.taskleiste-fenster { flex: 1; }
+
+.infobereich {
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  font-size: 12px;
+  box-shadow: inset -1px -1px var(--hell), inset 1px 1px var(--schatten);
+}
+
+/* ---------- Startmenü ---------- */
+
+.startmenu {
+  position: fixed;
+  left: calc(2px + env(safe-area-inset-left));
+  bottom: calc(var(--taskleiste-hoehe) + env(safe-area-inset-bottom) - 2px);
+  min-width: 200px;
+  display: flex;
+  padding: 3px;
+  background: var(--flaeche);
+  box-shadow:
+    inset -1px -1px var(--dunkel),
+    inset 1px 1px var(--halbhell),
+    inset -2px -2px var(--schatten),
+    inset 2px 2px var(--hell);
+  z-index: 1001;
+}
+
+.startmenu[hidden] { display: none; }
+
+.startmenu-banner {
+  width: 24px;
+  background: linear-gradient(to top, var(--titel-blau), var(--titel-blau2));
+  color: var(--flaeche);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 6px;
+}
+
+.startmenu-banner span {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 17px;
+  letter-spacing: 1px;
+  color: var(--hell);
+}
+
+.startmenu-banner b { font-weight: 900; }
+
+.startmenu-liste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.startmenu-eintrag {
+  padding: 10px 20px 10px 12px;
+  cursor: pointer;
+}
+
+.startmenu-eintrag:not(.deaktiviert):hover {
+  background: var(--titel-blau);
+  color: var(--hell);
+}
+
+.startmenu-eintrag.deaktiviert {
+  color: var(--schatten);
+  text-shadow: 1px 1px var(--hell);
+  cursor: default;
+}

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>SpediPro</title>
+  <meta name="description" content="SpediPro – Speditionssimulator im Stil von Windows 9x">
+  <meta name="theme-color" content="#008080">
+
+  <!-- Installierbarkeit -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="SpediPro">
+
+  <link rel="stylesheet" href="css/win98.css">
+</head>
+<body>
+  <main id="desktop" aria-label="Desktop"></main>
+
+  <div id="startmenu" class="startmenu" hidden>
+    <div class="startmenu-banner"><span><b>Spedi</b>Pro</span></div>
+    <ul class="startmenu-liste">
+      <li class="startmenu-eintrag deaktiviert">(noch leer)</li>
+    </ul>
+  </div>
+
+  <footer id="taskleiste" class="taskleiste">
+    <button id="startknopf" class="startknopf" type="button" aria-expanded="false" aria-controls="startmenu">
+      <img src="icons/start.svg" alt="" width="16" height="16">
+      <span>Start</span>
+    </button>
+    <div class="taskleiste-fenster"></div>
+    <div class="infobereich">
+      <span id="uhr">--:--</span>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+</body>
+</html>
