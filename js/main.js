@@ -10,16 +10,16 @@
   document.getElementById("versionsanzeige").textContent =
     "SpediPro  Version " + (self.SPEDIPRO_VERSION || "?");
 
-  // ---------- Uhr in der Taskleiste ----------
+  // ---------- Spieluhr in der Taskleiste ----------
   const uhr = document.getElementById("uhr");
 
   function uhrStellen() {
-    const jetzt = new Date();
-    uhr.textContent = jetzt.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-    // auf den nächsten Minutenwechsel warten
-    setTimeout(uhrStellen, (60 - jetzt.getSeconds()) * 1000 - jetzt.getMilliseconds() + 50);
+    const s = SpediPro.spiel.stand;
+    uhr.textContent = s.hq ? SpediPro.spiel.zeitText(s.zeit) : "--:--";
   }
   uhrStellen();
+  SpediPro.spiel.an("takt", uhrStellen);
+  SpediPro.spiel.an("aenderung", uhrStellen);
 
   // ---------- Startmenü ----------
   const startknopf = document.getElementById("startknopf");

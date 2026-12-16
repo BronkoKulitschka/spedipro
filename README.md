@@ -9,6 +9,16 @@ Speditionssimulator im Stil von Windows 9x – läuft im Browser und lässt sich
   (verschieben, minimieren, maximieren, schließen; auf dem Handy immer maximiert)
 - Installierbar als App (Manifest, Service Worker, App-Icons), funktioniert auch offline
 
+## Spiel
+
+- Spielzeit: 1 Minute echt = 1 Stunde im Spiel (läuft nur, solange die App offen ist)
+- **Disposition:** Firmensitz irgendwo auf der Welt gründen, freien Lkw und offenen
+  Auftrag wählen, losschicken. Routen nur über echte Straßen.
+- Auftraggeber sind echte Firmen aus OpenStreetMap (Lager, Industrie, Handel)
+  mit erfundenen Namen.
+- Routing: OSRM-Demo-Server; mit eigenem kostenlosen openrouteservice-Schlüssel
+  (Disposition → „Routing…“) echtes Lkw-Routing. Der Schlüssel bleibt im Browser.
+
 ## Lokal starten
 
 ```bash
@@ -25,6 +35,9 @@ Dann `http://localhost:8000` im Browser öffnen.
 | `css/win98.css`         | Win9x-Optik                              |
 | `js/version.js`         | Versionsnummer – bei jeder Änderung erhöhen |
 | `js/core/apps.js`       | Anwendungs-Register                      |
+| `js/core/spiel.js`      | Spielstand, Spieluhr, Fahrten, Aufträge  |
+| `js/core/welt.js`       | Firmen (Overpass) und Routen (OSRM/ORS)  |
+| `vendor/leaflet/`       | Kartenbibliothek Leaflet 1.9.4           |
 | `js/core/fenster.js`    | Fenstermanager                           |
 | `js/core/desktop.js`    | Desktop-Symbole und Startmenü-Einträge   |
 | `js/apps/<name>/`       | je eine Anwendung (Code + Symbol)        |

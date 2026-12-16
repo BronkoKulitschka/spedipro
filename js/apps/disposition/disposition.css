@@ -1,0 +1,238 @@
+/* SpediPro – Anwendung „Disposition“ */
+
+.fenster-inhalt.ohne-rand {
+  padding: 0;
+  overflow: hidden;
+}
+
+.dispo {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+}
+
+.dispo-leiste {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.dispo-feld {
+  padding: 3px 8px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.dispo-feld.minus { color: #c00000; }
+.dispo-luecke { flex: 1; }
+
+.dispo-karte {
+  position: relative;
+  flex: 1;
+  min-height: 160px;
+  padding: 2px;
+  background: var(--flaeche);
+}
+
+.dispo-karte-flaeche {
+  position: absolute;
+  inset: 2px;
+  background: #aad3df;
+}
+
+.dispo-hinweis {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(320px, 90%);
+  padding: 12px 14px 10px;
+  z-index: 1000;
+  pointer-events: auto;
+}
+
+.dispo-hinweis[hidden] { display: none; }
+.dispo-hinweis p { margin: 0 0 8px; }
+
+/* Markierungen auf der Karte */
+.dispo-markierung { background: none; border: none; }
+.dispo-markierung img { image-rendering: pixelated; display: block; }
+.dispo-markierung.gewaehlt img { outline: 2px dotted #c00000; outline-offset: 1px; }
+.dispo-markierung.faehrt img { filter: drop-shadow(0 0 2px #fff); }
+.dispo-markierung.frei img { filter: drop-shadow(0 0 2px #00ff00); }
+
+/* Leaflet im Win9x-Stil */
+.dispo .leaflet-container { font: 11px var(--schrift); }
+.dispo .leaflet-bar { border: none; border-radius: 0; box-shadow: none; }
+.dispo .leaflet-bar a,
+.dispo .leaflet-bar a:hover {
+  border: none;
+  border-radius: 0 !important;
+  background: var(--flaeche);
+  color: var(--dunkel);
+  box-shadow:
+    inset -1px -1px var(--dunkel),
+    inset 1px 1px var(--hell),
+    inset -2px -2px var(--schatten),
+    inset 2px 2px var(--halbhell);
+  margin-bottom: 2px;
+}
+.dispo .leaflet-control-attribution { background: rgba(192, 192, 192, 0.85); }
+
+/* Reiter */
+.reiter {
+  display: flex;
+  gap: 0;
+  padding-left: 2px;
+  margin-bottom: -4px;
+  position: relative;
+  z-index: 1;
+}
+
+.reiter-knopf {
+  padding: 4px 12px 3px;
+  font: inherit;
+  color: var(--dunkel);
+  border: none;
+  border-radius: 0;
+  background: var(--flaeche);
+  box-shadow: inset 1px 1px var(--hell), inset -1px 0 var(--dunkel), inset -2px 0 var(--schatten);
+  cursor: pointer;
+  margin-top: 2px;
+}
+
+.reiter-knopf.aktiv {
+  margin-top: 0;
+  padding-bottom: 5px;
+  font-weight: bold;
+}
+
+/* Listenfeld */
+.liste {
+  list-style: none;
+  margin: 0;
+  padding: 2px;
+  height: 150px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  background: var(--hell);
+  box-shadow:
+    inset -1px -1px var(--hell),
+    inset 1px 1px var(--schatten),
+    inset -2px -2px var(--halbhell),
+    inset 2px 2px var(--dunkel);
+  overscroll-behavior: contain;
+}
+
+.liste-zeile {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  padding: 4px 4px;
+  cursor: pointer;
+}
+
+.liste-zeile img { image-rendering: pixelated; flex-shrink: 0; margin-top: 1px; }
+.liste-zeile small { display: block; color: #404040; }
+
+.liste-zeile.gewaehlt {
+  background: var(--titel-blau);
+  color: var(--hell);
+}
+
+.liste-zeile.gewaehlt small { color: #dfe8ff; }
+
+.liste-leer {
+  padding: 8px;
+  color: var(--schatten);
+}
+
+/* Aktion und Statusleiste */
+.dispo-aktion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dispo-auswahl {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.knopf:disabled {
+  color: var(--schatten);
+  text-shadow: 1px 1px var(--hell);
+  cursor: default;
+}
+
+.knopf.klein {
+  min-width: 0;
+  padding: 3px 8px;
+}
+
+.statusleiste { display: flex; }
+
+.statusleiste span {
+  flex: 1;
+  padding: 2px 6px;
+  min-height: 20px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.vertieft-flach {
+  box-shadow: inset -1px -1px var(--hell), inset 1px 1px var(--schatten);
+}
+
+/* Dialog im Fenster */
+.dispo-dialog {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(380px, 94%);
+  padding: 3px;
+  z-index: 2000;
+}
+
+.dispo-dialog[hidden] { display: none; }
+
+.dispo-dialog .titelleiste {
+  background: linear-gradient(to right, var(--titel-blau), var(--titel-blau2));
+  color: var(--hell);
+  padding-left: 6px;
+}
+
+.dispo-dialog-inhalt { padding: 10px; }
+.dispo-dialog-inhalt p { margin: 0 0 8px; }
+
+.eingabe {
+  width: 100%;
+  margin-top: 4px;
+  padding: 4px;
+  font: inherit;
+  border: none;
+  border-radius: 0;
+  background: var(--hell);
+  box-shadow:
+    inset -1px -1px var(--hell),
+    inset 1px 1px var(--schatten),
+    inset -2px -2px var(--halbhell),
+    inset 2px 2px var(--dunkel);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+@media (pointer: coarse) {
+  .liste { height: 170px; }
+  .liste-zeile { padding: 7px 4px; }
+  .knopf { padding: 7px 14px; }
+}

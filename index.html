@@ -16,7 +16,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="SpediPro">
 
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="css/win98.css">
+  <link rel="stylesheet" href="js/apps/disposition/disposition.css">
 </head>
 <body>
   <main id="desktop" aria-label="Desktop">
@@ -42,12 +44,16 @@
     </div>
   </footer>
 
+  <script src="vendor/leaflet/leaflet.js"></script>
   <script src="js/version.js"></script>
   <script src="js/core/apps.js"></script>
+  <script src="js/core/spiel.js"></script>
+  <script src="js/core/welt.js"></script>
   <script src="js/core/fenster.js"></script>
   <script src="js/core/desktop.js"></script>
 
   <!-- Anwendungen: je eine Zeile pro App (Reihenfolge = Reihenfolge der Symbole) -->
+  <script src="js/apps/disposition/disposition.js"></script>
   <script src="js/apps/info/info.js"></script>
 
   <script src="js/main.js"></script>
