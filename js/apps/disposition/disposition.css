@@ -161,10 +161,32 @@
 .dispo-auswahl {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  min-height: 2.6em;
+  line-height: 1.3;
 }
+
+.dispo-auswahl small { display: block; }
+.warnung { color: #c00000; }
+.leise { color: #606060; font-size: 11px; }
+.liste-zeile.gewaehlt .leise { color: #c8d4ff; }
+
+.link-knopf {
+  padding: 0 2px;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  color: var(--titel-blau);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Fahrzeuge, die den gewählten Auftrag nicht übernehmen können */
+.liste-zeile.gesperrt { color: var(--schatten); }
+.liste-zeile.gesperrt small { color: #c00000; }
+.liste-zeile.gesperrt img { opacity: 0.45; }
+.liste-zeile.gesperrt.gewaehlt { background: #808080; color: var(--hell); }
+.liste-zeile.gesperrt.gewaehlt small { color: #ffd0d0; }
 
 .knopf:disabled {
   color: var(--schatten);

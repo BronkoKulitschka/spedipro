@@ -12,8 +12,11 @@ Speditionssimulator im Stil von Windows 9x – läuft im Browser und lässt sich
 ## Spiel
 
 - Spielzeit: 1 Minute echt = 1 Stunde im Spiel (läuft nur, solange die App offen ist)
-- **Disposition:** Firmensitz irgendwo auf der Welt gründen, freien Lkw und offenen
-  Auftrag wählen, losschicken. Routen nur über echte Straßen.
+- **Disposition:** Firmensitz irgendwo auf der Welt gründen. Ablauf:
+  1. Auftrag wählen, 2. Fahrzeug wählen (Route mit Anfahrt, Kosten und Gewinn
+  wird sofort angezeigt), 3. Losschicken. Routen nur über echte Straßen.
+- Fahrzeugtypen mit Nutzlast und Paletten-Stellplätzen; zu schwere oder zu große
+  Aufträge kann ein Fahrzeug nicht übernehmen.
 - Auftraggeber sind echte Firmen aus OpenStreetMap (Lager, Industrie, Handel)
   mit erfundenen Namen.
 - Routing: OSRM-Demo-Server; mit eigenem kostenlosen openrouteservice-Schlüssel

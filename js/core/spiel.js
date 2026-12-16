@@ -22,6 +22,14 @@
   const KOSTEN_PRO_KM = 0.55;  // Diesel, Maut, Verschleiß (€)
   const MAX_OFFENE_AUFTRAEGE = 10;
 
+  // Fahrzeugtypen: Nutzlast in Tonnen, Stellplätze für Europaletten
+  const TYPEN = {
+    sattel: { name: "Sattelzug (Plane)", nutzlast: 24, paletten: 33 },
+    solo: { name: "Motorwagen 18 t (Koffer)", nutzlast: 9, paletten: 18 },
+    klein: { name: "7,5-Tonner (Koffer)", nutzlast: 2.8, paletten: 15 },
+  };
+  const START_FLOTTE = ["sattel", "solo", "klein"];
+
   const WAREN = {
     lager: ["Stückgut", "Paletten", "Kartonware", "Paketsendungen"],
     industrie: ["Maschinenteile", "Stahlträger", "Kunststoffgranulat", "Bauteile", "Kabeltrommeln"],
@@ -48,9 +56,19 @@
   function laden() {
     try {
       const s = JSON.parse(localStorage.getItem(SPEICHER));
-      if (s && s.version === 1) return s;
+      if (s && s.version === 1) { aufbereiten(s); return s; }
     } catch (e) { /* kaputter Spielstand -> neu */ }
     return neuerStand();
+  }
+
+  // ältere Spielstände um neue Felder ergänzen
+  function aufbereiten(s) {
+    s.fahrzeuge.forEach((v, i) => {
+      if (!v.typ) v.typ = START_FLOTTE[i % START_FLOTTE.length];
+    });
+    s.auftraege.forEach((a) => {
+      if (!a.paletten) a.paletten = Math.max(1, Math.min(33, Math.round(a.gewicht * 1.2)));
+    });
   }
 
   let stand = laden();
@@ -109,7 +127,9 @@
 
   function hqSetzen(lat, lon) {
     stand.hq = { lat, lon };
-    stand.fahrzeuge = [1, 2, 3].map((n) => ({ id: id(), name: "Lkw " + n, pos: { lat, lon }, fahrt: null }));
+    stand.fahrzeuge = START_FLOTTE.map((typ, i) => ({
+      id: id(), name: "Lkw " + (i + 1), typ, pos: { lat, lon }, fahrt: null,
+    }));
     meldung("Firmensitz gegründet. Drei Lkw stehen bereit.");
     senden("aenderung");
     speichern();
@@ -141,7 +161,11 @@
     if (!von || !nach || von === nach) return;
 
     const km = Math.max(1, Math.round((d * 1.3) / 1000));
-    const gewicht = Math.round(zufall(2, 24));
+    const r = Math.random();
+    const gewicht = r < 0.35 ? Math.round(zufall(0.5, 2.8) * 10) / 10   // Kleinsendung
+      : r < 0.65 ? Math.round(zufall(3, 9))                             // Teilladung
+      : Math.round(zufall(10, 24));                                     // Komplettladung
+    const paletten = Math.max(1, Math.min(33, Math.round(gewicht * zufall(0.8, 1.6) + (gewicht < 3 ? 2 : 0))));
     const lohn = Math.round((90 + km * (1.25 + gewicht * 0.04)) / 5) * 5;
     stand.auftraege.push({
       id: id(),
@@ -149,12 +173,32 @@
       nach: nach.id,
       ware: wahl(WAREN[von.art] || WAREN.lager),
       gewicht,
+      paletten,
       km,
       lohn,
       status: "offen",
       fahrzeug: null,
       erstellt: stand.zeit,
     });
+  }
+
+  // ---------- Fahrzeuge ----------
+
+  function typ(v) {
+    return TYPEN[v.typ] || TYPEN.sattel;
+  }
+
+  // Kann das Fahrzeug den Auftrag übernehmen? (später: Aufbau, Zuladung mehrerer Aufträge)
+  function passt(v, a) {
+    const t = typ(v);
+    if (a.gewicht > t.nutzlast) return { ok: false, grund: `zu schwer (max. ${zahl(t.nutzlast)} t)` };
+    if (a.paletten > t.paletten) return { ok: false, grund: `zu wenig Platz (max. ${t.paletten} Paletten)` };
+    if (v.fahrt) return { ok: false, grund: "unterwegs, frei ab " + zeitText(v.fahrt.ende) };
+    return { ok: true, grund: "" };
+  }
+
+  function zahl(x) {
+    return x.toLocaleString("de-DE", { maximumFractionDigits: 1 });
   }
 
   // ---------- Fahrten ----------
@@ -164,7 +208,7 @@
   function fahrtStarten(fahrzeugId, auftragId, route) {
     const v = stand.fahrzeuge.find((x) => x.id === fahrzeugId);
     const a = stand.auftraege.find((x) => x.id === auftragId);
-    if (!v || !a || v.fahrt || a.status !== "offen") return false;
+    if (!v || !a || a.status !== "offen" || !passt(v, a).ok) return false;
 
     const [anfahrt, transport] = route.abschnitte;
     const start = stand.zeit;
@@ -303,7 +347,8 @@
   SpediPro.spiel = {
     get stand() { return stand; },
     an, aus,
-    hqSetzen, firmenSetzen, firma, fahrtStarten, phase, position,
+    hqSetzen, firmenSetzen, firma, fahrtStarten, phase, position, typ, passt, zahl,
+    KOSTEN_PRO_KM, LADEZEIT,
     neuesSpiel, speichern, meldung,
     zeitText, geld, entfernung,
   };
